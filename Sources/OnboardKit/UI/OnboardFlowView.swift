@@ -645,7 +645,7 @@ public struct OnboardFlowView: View {
                     systemImage: systemImage,
                     title: title,
                     subtitle: subtitle,
-                    isOn: Binding(get: { isOn }, set: onChange)
+                    isOn: Binding(get: { isOn }, set: { onChange($0) })
                 )
             }
 
@@ -667,7 +667,7 @@ public struct OnboardFlowView: View {
                     title: title,
                     subtitle: subtitle,
                     options: options,
-                    selection: Binding(get: { selection }, set: onChange)
+                    selection: Binding(get: { selection }, set: { onChange($0) })
                 )
             }
         }
