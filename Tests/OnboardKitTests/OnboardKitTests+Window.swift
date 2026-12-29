@@ -1,0 +1,232 @@
+import AppKit
+import Foundation
+import Testing
+@testable import OnboardKit
+
+extension OnboardKitTests {
+    @Test("Window controller guarantees mutually exclusive, non-reentrant callbacks and clamps steps")
+    @MainActor
+    func windowControllerLifecycle() {
+        var completedCount = 0
+        var dismissedCount = 0
+
+        let steps = [
+            OnboardStep.welcome(OnboardWelcomeContent(title: "Welcome", subtitle: "Intro")),
+            OnboardStep.complete(OnboardCompleteContent(title: "Done", subtitle: "Ready"))
+        ]
+        let controller = OnboardWindowController(
+            steps: steps,
+            configuration: OnboardConfiguration(introStyle: .none),
+            onCompleted: { completedCount += 1 },
+            onDismissed: { dismissedCount += 1 }
+        )
+
+        // First lifecycle: dismiss
+        controller.present(replayIntro: false)
+        controller.selectStep(99)
+        #expect(controller.currentStepIndex == 1)
+        controller.selectStep(-5)
+        #expect(controller.currentStepIndex == 0)
+        controller.window?.close()
+        #expect(dismissedCount == 1)
+        #expect(completedCount == 0)
+
+        // Second lifecycle: complete (twice to test reentrancy)
+        controller.present(replayIntro: false)
+        controller.finishFlow()
+        controller.finishFlow()
+        #expect(completedCount == 1)
+        #expect(dismissedCount == 1)
+
+        // Empty steps clamp back to 0
+        controller.selectStep(1)
+        #expect(controller.currentStepIndex == 1)
+        controller.update(steps: [])
+        #expect(controller.currentStepIndex == 0)
+    }
+
+    @Test("Window controller rotates presentationID, hides chrome during intro, and ignores close when hidden")
+    @MainActor
+    func windowControllerPresentationEdgeCases() {
+        var dismissedCount = 0
+        let steps = [
+            OnboardStep.welcome(OnboardWelcomeContent(title: "Hi", subtitle: "Sub")),
+            OnboardStep.complete(OnboardCompleteContent(title: "Done", subtitle: "Ready"))
+        ]
+        let controller = OnboardWindowController(
+            steps: steps,
+            configuration: OnboardConfiguration(introStyle: .orbit, simulateReduceMotion: false),
+            onDismissed: { dismissedCount += 1 }
+        )
+
+        controller.closeWindow()
+        #expect(dismissedCount == 0)
+
+        controller.present(replayIntro: true)
+        let firstID = controller.presentationID
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            #expect(controller.window?.hasShadow == false)
+        }
+
+        controller.selectStep(1)
+        controller.present(replayIntro: false)
+        #expect(controller.currentStepIndex == 0)
+        #expect(controller.presentationID != firstID)
+        #expect(controller.window?.hasShadow == true)
+
+        controller.window?.close()
+        #expect(dismissedCount == 1)
+    }
+
+    @Test("Window controller contentView matches configured windowSize")
+    @MainActor
+    func windowControllerMatchesConfiguredContentSize() {
+        let config = OnboardConfiguration(windowSize: CGSize(width: 420, height: 520), introStyle: .none)
+        let controller = OnboardWindowController(
+            steps: [OnboardStep.welcome(OnboardWelcomeContent(title: "Hi", subtitle: "Sub"))],
+            configuration: config
+        )
+        controller.present(replayIntro: false)
+        controller.window?.layoutIfNeeded()
+        #expect(controller.window?.contentView?.frame.size == config.windowSize)
+        controller.window?.close()
+    }
+
+    @Test("Window controller closes active session even when window is hidden")
+    @MainActor
+    func windowControllerCloseWindowWorksWhenHidden() {
+        var dismissedCount = 0
+        let controller = OnboardWindowController(
+            steps: [OnboardStep.welcome(OnboardWelcomeContent(title: "Hi", subtitle: "Sub"))],
+            configuration: OnboardConfiguration(introStyle: .none),
+            onDismissed: { dismissedCount += 1 }
+        )
+
+        controller.present(replayIntro: false)
+        controller.window?.orderOut(nil)
+        controller.closeWindow()
+        #expect(dismissedCount == 1)
+    }
+
+    @Test("Window controller supports synchronous re-present inside onDismissed")
+    @MainActor
+    func windowControllerRePresentInsideOnDismissed() async {
+        @MainActor
+        final class ControllerBox {
+            var value: OnboardWindowController?
+        }
+        var dismissedCount = 0
+        var firstID: UUID?
+        var secondID: UUID?
+        let box = ControllerBox()
+        let controller = OnboardWindowController(
+            steps: [OnboardStep.welcome(OnboardWelcomeContent(title: "Hi", subtitle: "Sub"))],
+            configuration: OnboardConfiguration(introStyle: .none),
+            onDismissed: {
+                dismissedCount += 1
+                if dismissedCount == 1, let active = box.value {
+                    active.present(replayIntro: false)
+                    secondID = active.presentationID
+                }
+            }
+        )
+        box.value = controller
+
+        controller.present(replayIntro: false)
+        firstID = controller.presentationID
+        controller.closeWindow()
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(dismissedCount == 1)
+        #expect(secondID != nil && secondID != firstID)
+
+        controller.closeWindow()
+        #expect(dismissedCount == 2)
+    }
+
+    @Test("Window controller enables background dragging and restart resets flow without firing terminal callbacks")
+    @MainActor
+    func windowControllerDraggingAndRestart() {
+        var stepChanges: [(Int, String)] = []
+        var completedCount = 0
+        var dismissedCount = 0
+        let steps = [
+            OnboardStep.welcome(OnboardWelcomeContent(title: "Welcome", subtitle: "Intro")),
+            OnboardStep.complete(OnboardCompleteContent(title: "Done", subtitle: "Ready"))
+        ]
+        let controller = OnboardWindowController(
+            steps: steps,
+            configuration: OnboardConfiguration(introStyle: .orbit, showsRestartButton: true, simulateReduceMotion: false),
+            onStepChanged: { index, step in
+                stepChanges.append((index, step.id))
+            },
+            onCompleted: { completedCount += 1 },
+            onDismissed: { dismissedCount += 1 }
+        )
+
+        #expect(controller.window?.isMovableByWindowBackground == true)
+
+        controller.present(replayIntro: false)
+        controller.selectStep(1)
+        controller.preferenceOverrides.toggleOverrides["prefs::launch"] = true
+        controller.preferenceOverrides.pickerOverrides["prefs::channel"] = "beta"
+
+        controller.restart()
+        #expect(controller.currentStepIndex == 0)
+        #expect(controller.preferenceOverrides.toggleOverrides.isEmpty)
+        #expect(controller.preferenceOverrides.pickerOverrides.isEmpty)
+        #expect(completedCount == 0)
+        #expect(dismissedCount == 0)
+        #expect(stepChanges.count == 1)
+        #expect(stepChanges.first?.0 == 0)
+        #expect(stepChanges.first?.1 == steps[0].id)
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            #expect(controller.window?.hasShadow == false)
+        }
+
+        // Calling restart() while already at step 0 must not emit onStepChanged again.
+        controller.restart()
+        #expect(controller.currentStepIndex == 0)
+        #expect(stepChanges.count == 1)
+
+        controller.window?.close()
+        #expect(dismissedCount == 1)
+
+        // Calling restart() after the session has closed must not emit onStepChanged.
+        controller.selectStep(1)
+        controller.restart()
+        #expect(stepChanges.count == 1)
+    }
+
+    @Test("Restart keeps chrome visible for introStyle none or simulateReduceMotion and handles empty steps")
+    @MainActor
+    func restartEdgeCases() {
+        let steps = [OnboardStep.welcome(OnboardWelcomeContent(title: "Hi", subtitle: "Sub"))]
+
+        let noIntroController = OnboardWindowController(
+            steps: steps,
+            configuration: OnboardConfiguration(introStyle: .none, showsRestartButton: true)
+        )
+        noIntroController.present(replayIntro: false)
+        noIntroController.restart()
+        #expect(noIntroController.window?.hasShadow == true)
+        noIntroController.window?.close()
+
+        let reduceMotionController = OnboardWindowController(
+            steps: steps,
+            configuration: OnboardConfiguration(introStyle: .orbit, showsRestartButton: true, simulateReduceMotion: true)
+        )
+        reduceMotionController.present(replayIntro: false)
+        reduceMotionController.restart()
+        #expect(reduceMotionController.window?.hasShadow == true)
+        reduceMotionController.window?.close()
+
+        let emptyController = OnboardWindowController(
+            steps: [],
+            configuration: OnboardConfiguration(introStyle: .none, showsRestartButton: true)
+        )
+        emptyController.present(replayIntro: false)
+        emptyController.restart()
+        #expect(emptyController.currentStepIndex == 0)
+        emptyController.window?.close()
+    }
+}
