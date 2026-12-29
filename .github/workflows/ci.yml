@@ -56,3 +56,21 @@ jobs:
 
       - name: Run Swift tests
         run: swift test
+
+  build-check:
+    name: Build Check
+    needs:
+      - validate
+      - test
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Verify CI result
+        env:
+          VALIDATE_RESULT: ${{ needs.validate.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          test "$VALIDATE_RESULT" = 'success'
+          test "$TEST_RESULT" = 'success'
