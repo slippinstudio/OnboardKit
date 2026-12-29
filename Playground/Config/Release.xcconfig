@@ -1,0 +1,6 @@
+// Account-free ad-hoc Release signing for local builds without enabling DEBUG flags.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+ENABLE_HARDENED_RUNTIME = NO
+SWIFT_OPTIMIZATION_LEVEL = -O
