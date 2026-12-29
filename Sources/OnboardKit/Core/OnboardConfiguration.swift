@@ -9,6 +9,7 @@ public struct OnboardConfiguration {
     public var celebrationStyle: OnboardCelebrationStyle
     public var transitionStyle: OnboardTransitionStyle
     public var showsStepIndicator: Bool
+    public var showsRestartButton: Bool
     public var locale: OnboardLocale
     public var chromeCopy: OnboardChromeCopy?
     public var simulateReduceMotion: Bool
@@ -21,6 +22,7 @@ public struct OnboardConfiguration {
         celebrationStyle: OnboardCelebrationStyle = .confetti,
         transitionStyle: OnboardTransitionStyle = .fade,
         showsStepIndicator: Bool = true,
+        showsRestartButton: Bool = false,
         locale: OnboardLocale = .system,
         chromeCopy: OnboardChromeCopy? = nil,
         simulateReduceMotion: Bool = false,
@@ -32,6 +34,7 @@ public struct OnboardConfiguration {
         self.celebrationStyle = celebrationStyle
         self.transitionStyle = transitionStyle
         self.showsStepIndicator = showsStepIndicator
+        self.showsRestartButton = showsRestartButton
         self.locale = locale
         self.chromeCopy = chromeCopy
         self.simulateReduceMotion = simulateReduceMotion

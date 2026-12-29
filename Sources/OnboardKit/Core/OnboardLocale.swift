@@ -36,6 +36,7 @@ public struct OnboardChromeCopy: Sendable {
     public var unavailable: String
     public var requiredBadge: String
     public var optionalBadge: String
+    public var restart: String
     public var stepCounterFormat: @Sendable (_ current: Int, _ total: Int) -> String
 
     public init(
@@ -51,6 +52,7 @@ public struct OnboardChromeCopy: Sendable {
         unavailable: String,
         requiredBadge: String,
         optionalBadge: String,
+        restart: String = "Restart",
         stepCounterFormat: @escaping @Sendable (_ current: Int, _ total: Int) -> String
     ) {
         self.back = back
@@ -65,6 +67,7 @@ public struct OnboardChromeCopy: Sendable {
         self.unavailable = unavailable
         self.requiredBadge = requiredBadge
         self.optionalBadge = optionalBadge
+        self.restart = restart
         self.stepCounterFormat = stepCounterFormat
     }
 
@@ -89,6 +92,7 @@ public struct OnboardChromeCopy: Sendable {
             unavailable: OnboardStrings.text(locale: locale, zh: "不可用", en: "Unavailable"),
             requiredBadge: OnboardStrings.text(locale: locale, zh: "必需", en: "Required"),
             optionalBadge: OnboardStrings.text(locale: locale, zh: "可选", en: "Optional"),
+            restart: OnboardStrings.text(locale: locale, zh: "重来", en: "Restart"),
             stepCounterFormat: { current, total in
                 OnboardStrings.text(
                     locale: locale,

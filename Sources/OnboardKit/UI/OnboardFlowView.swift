@@ -22,6 +22,7 @@ public struct OnboardFlowView: View {
     private let preferenceOverrides: OnboardPreferenceOverrideStore?
     public let onWindowChromeVisibilityChanged: (@MainActor (Bool) -> Void)?
     public let onStepChanged: (@MainActor (Int, OnboardStep) -> Void)?
+    public let onRestart: (@MainActor () -> Void)?
     public let onCompleted: @MainActor () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -44,6 +45,7 @@ public struct OnboardFlowView: View {
         showsCardChrome: Bool = false,
         onWindowChromeVisibilityChanged: (@MainActor (Bool) -> Void)? = nil,
         onStepChanged: (@MainActor (Int, OnboardStep) -> Void)? = nil,
+        onRestart: (@MainActor () -> Void)? = nil,
         onCompleted: @escaping @MainActor () -> Void
     ) {
         self.init(
@@ -58,6 +60,7 @@ public struct OnboardFlowView: View {
             skipInitialIntro: false,
             onWindowChromeVisibilityChanged: onWindowChromeVisibilityChanged,
             onStepChanged: onStepChanged,
+            onRestart: onRestart,
             onCompleted: onCompleted
         )
     }
@@ -74,6 +77,7 @@ public struct OnboardFlowView: View {
         skipInitialIntro: Bool,
         onWindowChromeVisibilityChanged: (@MainActor (Bool) -> Void)? = nil,
         onStepChanged: (@MainActor (Int, OnboardStep) -> Void)? = nil,
+        onRestart: (@MainActor () -> Void)? = nil,
         onCompleted: @escaping @MainActor () -> Void
     ) {
         self.steps = steps
@@ -86,6 +90,7 @@ public struct OnboardFlowView: View {
         self.preferenceOverrides = preferenceOverrides
         self.onWindowChromeVisibilityChanged = onWindowChromeVisibilityChanged
         self.onStepChanged = onStepChanged
+        self.onRestart = onRestart
         self.onCompleted = onCompleted
         let startsWithIntro = configuration.introStyle != .none && !skipInitialIntro
         let startsFrameless = startsWithIntro && !configuration.simulateReduceMotion
@@ -214,7 +219,7 @@ public struct OnboardFlowView: View {
             }
             .scaleEffect(isSurfaceVisible ? 1.0 : 0.86)
             .opacity(isSurfaceVisible ? 1.0 : 0.0)
-            .allowsHitTesting(false)
+            .allowsHitTesting(isSurfaceVisible)
 
             if let step = currentStep {
                 stepShell(step: step)
@@ -280,16 +285,11 @@ public struct OnboardFlowView: View {
             }
             guard trigger.token != introCycleID else { return }
             let frameless = !trigger.reduceMotion
-            if frameless {
-                isSurfaceVisible = false
-                onWindowChromeVisibilityChanged?(false)
-            } else {
-                isSurfaceVisible = true
-                onWindowChromeVisibilityChanged?(true)
-            }
+            onWindowChromeVisibilityChanged?(!frameless)
             var tx = Transaction()
             tx.disablesAnimations = true
             withTransaction(tx) {
+                isSurfaceVisible = !frameless
                 chromeRevealProgress = 0.0
                 introCycleID = trigger.token
                 introFinished = false
@@ -313,14 +313,39 @@ public struct OnboardFlowView: View {
         }
     }
 
+    private var topTitleBar: some View {
+        HStack(spacing: 0) {
+            Color.clear
+                .frame(width: 76, height: 36)
+
+            if isHostedInWindow {
+                OnboardWindowDragArea()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Spacer(minLength: 0)
+            }
+
+            if configuration.showsRestartButton {
+                OnboardRestartButton(title: copy.restart, action: handleRestart)
+                    .padding(.trailing, 14)
+                    .opacity(chromeRevealProgress)
+                    .allowsHitTesting(isInteractionReady)
+                    .disabled(!isInteractionReady)
+            }
+        }
+        .frame(height: 36)
+    }
+
     private func stepShell(step: OnboardStep) -> some View {
         VStack(spacing: 0) {
+            topTitleBar
+
             ZStack(alignment: .top) {
                 if step.isWelcome || step.isComplete {
                     ScrollView(.vertical, showsIndicators: false) {
                         stepBody(step: step)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 56)
+                            .padding(.top, 20)
                             .padding(.horizontal, 44)
                             .padding(.bottom, 16)
                     }
@@ -330,7 +355,6 @@ public struct OnboardFlowView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         if let header = stepHeaderInfo(for: step) {
                             stepHeader(title: header.title, subtitle: header.subtitle)
-                                .padding(.top, 36)
                                 .padding(.horizontal, 32)
                                 .padding(.bottom, 18)
                         }
@@ -846,6 +870,90 @@ public struct OnboardFlowView: View {
         let previousIndex = clampedIndex - 1
         currentStepIndex = previousIndex
         onStepChanged?(previousIndex, steps[previousIndex])
+    }
+
+    private func handleRestart() {
+        guard isInteractionReady else { return }
+        if let onRestart {
+            onRestart()
+            return
+        }
+        navigationDirection.isForward = false
+        let previousIndex = clampedIndex
+        currentStepIndex = 0
+        if !steps.isEmpty, previousIndex != 0 {
+            onStepChanged?(0, steps[0])
+        }
+        if configuration.introStyle == .none {
+            introFinished = true
+            revealSurface()
+            chromeRevealProgress = 1.0
+            return
+        }
+        let frameless = !effectiveReduceMotion
+        if frameless {
+            isSurfaceVisible = false
+            onWindowChromeVisibilityChanged?(false)
+        } else {
+            isSurfaceVisible = true
+            onWindowChromeVisibilityChanged?(true)
+        }
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) {
+            chromeRevealProgress = 0.0
+            introCycleID = UUID()
+            introFinished = false
+        }
+    }
+}
+
+private struct OnboardRestartButton: View {
+    let title: String
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .foregroundStyle(isHovered ? Color.primary.opacity(0.85) : Color.secondary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(
+                Capsule()
+                    .fill(isHovered ? Color.primary.opacity(0.06) : Color.clear)
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(
+                        isHovered ? Color.primary.opacity(0.38) : Color.primary.opacity(0.22),
+                        style: StrokeStyle(lineWidth: 1, dash: [3, 2.5])
+                    )
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .accessibilityLabel(title)
+    }
+}
+
+private struct OnboardWindowDragArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> OnboardDragNSView {
+        OnboardDragNSView()
+    }
+
+    func updateNSView(_ nsView: OnboardDragNSView, context: Context) {}
+
+    final class OnboardDragNSView: NSView {
+        override var mouseDownCanMoveWindow: Bool { true }
     }
 }
 

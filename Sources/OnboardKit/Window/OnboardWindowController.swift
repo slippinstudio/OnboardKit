@@ -46,6 +46,7 @@ public final class OnboardWindowController: NSWindowController, NSWindowDelegate
     private var didCompleteFlow = false
     private var isSessionActive = false
     private var isInWindowWillClose = false
+    private var lastChromeVisible: Bool?
     private var shadowInvalidationTask: Task<Void, Never>?
 
     public var currentStepIndex: Int {
@@ -84,6 +85,7 @@ public final class OnboardWindowController: NSWindowController, NSWindowDelegate
         window.titlebarAppearsTransparent = true
         window.isOpaque = false
         window.backgroundColor = .clear
+        window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
 
@@ -99,6 +101,9 @@ public final class OnboardWindowController: NSWindowController, NSWindowDelegate
                 },
                 onStepChanged: { [weak self] index, step in
                     self?.onStepChanged?(index, step)
+                },
+                onRestart: { [weak self] in
+                    self?.restart()
                 },
                 onCompleted: { [weak self] in
                     self?.finishFlow()
@@ -177,6 +182,20 @@ public final class OnboardWindowController: NSWindowController, NSWindowDelegate
         model.currentStepIndex = min(max(index, 0), model.steps.count - 1)
     }
 
+    public func restart() {
+        guard isSessionActive else { return }
+        model.preferenceOverrides.clear()
+        let previousIndex = model.currentStepIndex
+        model.currentStepIndex = 0
+        if !model.steps.isEmpty, previousIndex != 0 {
+            onStepChanged?(0, model.steps[0])
+        }
+        let reduceMotion = model.configuration.simulateReduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let startsFrameless = model.configuration.introStyle != .none && !reduceMotion
+        setWindowChromeVisible(!startsFrameless)
+        model.replayIntroToken = UUID()
+    }
+
     public func replayIntro() {
         model.replayIntroToken = UUID()
     }
@@ -191,7 +210,8 @@ public final class OnboardWindowController: NSWindowController, NSWindowDelegate
     }
 
     private func setWindowChromeVisible(_ visible: Bool) {
-        guard let window else { return }
+        guard let window, lastChromeVisible != visible else { return }
+        lastChromeVisible = visible
         shadowInvalidationTask?.cancel()
         shadowInvalidationTask = nil
         let buttons: [NSButton?] = [
@@ -253,6 +273,7 @@ private struct OnboardWindowHostView: View {
     @ObservedObject var model: OnboardWindowModel
     let onChromeVisibilityChanged: @MainActor (Bool) -> Void
     let onStepChanged: @MainActor (Int, OnboardStep) -> Void
+    let onRestart: @MainActor () -> Void
     let onCompleted: @MainActor () -> Void
 
     var body: some View {
@@ -269,6 +290,7 @@ private struct OnboardWindowHostView: View {
                 skipInitialIntro: !model.playIntroOnPresent,
                 onWindowChromeVisibilityChanged: onChromeVisibilityChanged,
                 onStepChanged: onStepChanged,
+                onRestart: onRestart,
                 onCompleted: onCompleted
             )
             .id(model.presentationID)

@@ -5,6 +5,14 @@ All notable changes to OnboardKit will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-29
+
+### Fixed
+- Fixed window click-through on the transparent rounded card surface and enabled native window dragging via an independent non-overlapping title bar and background dragging.
+
+### Added
+- Added optional `showsRestartButton` configuration, localized `OnboardChromeCopy.restart` copy, `OnboardFlowView.onRestart`, and `OnboardWindowController.restart()` with a dashed top-right capsule button to restart onboarding from step 1 and replay the intro animation.
+
 ## [1.0.0] - 2026-12-29
 
 ### Added
