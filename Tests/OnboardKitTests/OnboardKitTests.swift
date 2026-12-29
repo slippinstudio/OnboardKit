@@ -652,4 +652,52 @@ struct OnboardKitTests {
         view.onRestart?()
         #expect(restartCount == 1)
     }
+
+    @Test("Resolves all 8 languages and regional variants from preferred languages")
+    func resolvesPreferredLanguagesAccurately() {
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["en-US"]) == .en)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["zh-Hans-CN"]) == .zhHans)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["zh-CN"]) == .zhHans)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["zh-SG"]) == .zhHans)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["zh"]) == .zhHans)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["zh-Hant-TW"]) == .zhHant)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["zh-TW"]) == .zhHant)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["zh-HK"]) == .zhHant)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["zh-MO"]) == .zhHant)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["ja-JP"]) == .ja)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["ko-KR"]) == .ko)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["de-AT"]) == .de)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["fr-CA"]) == .fr)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["es-MX"]) == .es)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["nl-NL", "ko-KR"]) == .ko)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["sv-SE"]) == .en)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: []) == .en)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["ZH_TW"]) == .zhHant)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["fr_CA"]) == .fr)
+        #expect(OnboardLocale.resolveLanguage(preferredLanguages: ["zh-Hant-SG"]) == .zhHant)
+    }
+
+    @Test("Resolves non-empty chrome copy across all 8 concrete locales")
+    func resolvesChromeCopyAcrossAllEightLocales() {
+        for language in OnboardLanguage.allCases {
+            let locale = language.locale
+            let copy = OnboardChromeCopy.resolved(for: locale)
+            #expect(!locale.displayName(in: locale).isEmpty)
+            #expect(!copy.back.isEmpty)
+            #expect(!copy.next.isEmpty)
+            #expect(!copy.start.isEmpty)
+            #expect(!copy.finish.isEmpty)
+            #expect(!copy.grant.isEmpty)
+            #expect(!copy.granted.isEmpty)
+            #expect(!copy.pendingApproval.isEmpty)
+            #expect(!copy.denied.isEmpty)
+            #expect(!copy.checking.isEmpty)
+            #expect(!copy.unavailable.isEmpty)
+            #expect(!copy.requiredBadge.isEmpty)
+            #expect(!copy.optionalBadge.isEmpty)
+            #expect(!copy.restart.isEmpty)
+            #expect(copy.stepCounter(current: 2, total: 5).contains("2"))
+            #expect(copy.stepCounter(current: 2, total: 5).contains("5"))
+        }
+    }
 }

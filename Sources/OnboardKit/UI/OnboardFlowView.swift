@@ -545,20 +545,43 @@ public struct OnboardFlowView: View {
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(item.title)
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        Text(item.title)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .lineLimit(1)
 
-                    Text(item.isRequired ? copy.requiredBadge : copy.optionalBadge)
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(item.isRequired ? Color.orange : Color.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1.5)
-                        .background(
-                            Capsule()
-                                .fill(item.isRequired ? Color.orange.opacity(0.14) : Color.primary.opacity(0.07))
-                        )
+                        Text(item.isRequired ? copy.requiredBadge : copy.optionalBadge)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(item.isRequired ? Color.orange : Color.secondary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                Capsule()
+                                    .fill(item.isRequired ? Color.orange.opacity(0.14) : Color.primary.opacity(0.07))
+                            )
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.title)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Text(item.isRequired ? copy.requiredBadge : copy.optionalBadge)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(item.isRequired ? Color.orange : Color.secondary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                Capsule()
+                                    .fill(item.isRequired ? Color.orange.opacity(0.14) : Color.primary.opacity(0.07))
+                            )
+                    }
                 }
 
                 Text(item.description)
@@ -598,7 +621,9 @@ public struct OnboardFlowView: View {
                     .font(.system(size: 13, weight: .semibold))
                 Text(copy.granted)
                     .font(.system(size: 11.5, weight: .semibold))
+                    .lineLimit(1)
             }
+            .fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(Color(nsColor: .systemGreen))
             .transition(.scale(scale: 0.85).combined(with: .opacity))
 
@@ -609,29 +634,45 @@ public struct OnboardFlowView: View {
                 Text(copy.checking)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
+            .fixedSize(horizontal: true, vertical: false)
 
         case .requiresApproval:
-            Button(copy.pendingApproval, action: item.onRequest)
-                .modifier(OnboardAdaptiveActionButton(prominent: false, tint: .orange))
-                .accessibilityLabel("\(item.title), \(copy.pendingApproval)")
+            Button(action: item.onRequest) {
+                Text(copy.pendingApproval)
+                    .lineLimit(1)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .modifier(OnboardAdaptiveActionButton(prominent: false, tint: .orange))
+            .accessibilityLabel("\(item.title), \(copy.pendingApproval)")
 
         case .denied:
             let actionTitle = item.actionTitle ?? copy.grant
-            Button(actionTitle, action: item.onRequest)
-                .modifier(OnboardAdaptiveActionButton(prominent: false, tint: .red))
-                .accessibilityLabel("\(item.title), \(actionTitle)")
+            Button(action: item.onRequest) {
+                Text(actionTitle)
+                    .lineLimit(1)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .modifier(OnboardAdaptiveActionButton(prominent: false, tint: .red))
+            .accessibilityLabel("\(item.title), \(actionTitle)")
 
         case .unavailable:
             Text(copy.unavailable)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
 
         case .notGranted:
             let actionTitle = item.actionTitle ?? copy.grant
-            Button(actionTitle, action: item.onRequest)
-                .modifier(OnboardAdaptiveActionButton(prominent: true, tint: nil))
-                .accessibilityLabel("\(item.title), \(actionTitle)")
+            Button(action: item.onRequest) {
+                Text(actionTitle)
+                    .lineLimit(1)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .modifier(OnboardAdaptiveActionButton(prominent: true, tint: nil))
+            .accessibilityLabel("\(item.title), \(actionTitle)")
         }
     }
 
