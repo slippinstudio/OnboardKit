@@ -2,10 +2,15 @@ import AppKit
 import Combine
 import SwiftUI
 
+struct OnboardPreferenceOverrideKey: Hashable, Sendable {
+    let stepID: String
+    let itemID: String
+}
+
 @MainActor
 final class OnboardPreferenceOverrideStore: ObservableObject {
-    @Published var toggleOverrides: [String: Bool] = [:]
-    @Published var pickerOverrides: [String: String] = [:]
+    @Published var toggleOverrides: [OnboardPreferenceOverrideKey: Bool] = [:]
+    @Published var pickerOverrides: [OnboardPreferenceOverrideKey: String] = [:]
 
     func clear() {
         if !toggleOverrides.isEmpty {

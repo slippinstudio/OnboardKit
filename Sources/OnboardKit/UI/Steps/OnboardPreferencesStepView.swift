@@ -21,7 +21,7 @@ struct OnboardPreferencesStepView: View {
 
     @ViewBuilder
     private func preferenceRow(_ item: OnboardPreferenceItem) -> some View {
-        let key = "\(stepID)::\(item.id)"
+        let key = OnboardPreferenceOverrideKey(stepID: stepID, itemID: item.id)
         switch item {
         case .toggle(_, let systemImage, let title, let subtitle, let isOn, let onChange):
             if let preferenceOverrides {
@@ -70,7 +70,7 @@ struct OnboardPreferencesStepView: View {
 
 private struct OnboardHostedPreferenceToggleRow: View {
     @ObservedObject var store: OnboardPreferenceOverrideStore
-    let key: String
+    let key: OnboardPreferenceOverrideKey
     let systemImage: String?
     let title: String
     let subtitle: String?
@@ -95,7 +95,7 @@ private struct OnboardHostedPreferenceToggleRow: View {
 
 private struct OnboardHostedPreferencePickerRow: View {
     @ObservedObject var store: OnboardPreferenceOverrideStore
-    let key: String
+    let key: OnboardPreferenceOverrideKey
     let systemImage: String?
     let title: String
     let subtitle: String?

@@ -97,9 +97,11 @@ extension OnboardKitTests {
             steps: steps,
             configuration: OnboardConfiguration(introStyle: .none)
         )
-        controller.preferenceOverrides.toggleOverrides["prefs::launch"] = true
-        controller.preferenceOverrides.pickerOverrides["prefs::channel"] = "beta"
-        #expect(controller.preferenceOverrides.toggleOverrides["prefs::launch"] == true)
+        let launchKey = OnboardPreferenceOverrideKey(stepID: "prefs", itemID: "launch")
+        let channelKey = OnboardPreferenceOverrideKey(stepID: "prefs", itemID: "channel")
+        controller.preferenceOverrides.toggleOverrides[launchKey] = true
+        controller.preferenceOverrides.pickerOverrides[channelKey] = "beta"
+        #expect(controller.preferenceOverrides.toggleOverrides[launchKey] == true)
 
         controller.update(steps: steps)
         #expect(controller.preferenceOverrides.toggleOverrides.isEmpty)
