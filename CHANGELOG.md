@@ -5,6 +5,13 @@ All notable changes to OnboardKit will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-12-29
+
+### Changed
+- Split `OnboardIntroView.swift` into per-engine files under `Sources/OnboardKit/Animations/Intro/` (`OnboardIntroOverlay`, `OnboardIntroHostHelpers`, `OnboardShatterIntroView`, `OnboardLiquidFocusIntroView`, `OnboardOrbitIntroView`).
+- Extracted `OnboardPermissionsStepView` and `OnboardPreferencesStepView` under `Sources/OnboardKit/UI/Steps/` while keeping navigation chrome and intro handoff cohesive in `OnboardFlowView`.
+- Split `OnboardKitTests.swift` by domain into `OnboardKitTests+Window`, `OnboardKitTests+Animations`, and `OnboardKitTests+Presentation`.
+
 ## [1.0.2] - 2026-12-29
 
 ### Added
