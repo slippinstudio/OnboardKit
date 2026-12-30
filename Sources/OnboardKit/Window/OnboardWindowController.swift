@@ -12,6 +12,29 @@ final class OnboardPreferenceOverrideStore: ObservableObject {
     @Published var toggleOverrides: [OnboardPreferenceOverrideKey: Bool] = [:]
     @Published var pickerOverrides: [OnboardPreferenceOverrideKey: String] = [:]
 
+    func prune(for steps: [OnboardStep]) {
+        guard !toggleOverrides.isEmpty || !pickerOverrides.isEmpty else { return }
+
+        var toggleKeys = Set<OnboardPreferenceOverrideKey>()
+        var pickerOptions: [OnboardPreferenceOverrideKey: Set<String>] = [:]
+        for step in steps {
+            guard case .preferences(let content) = step.kind else { continue }
+            for item in content.items {
+                let key = OnboardPreferenceOverrideKey(stepID: step.id, itemID: item.id)
+                switch item {
+                case .toggle: toggleKeys.insert(key)
+                case .picker(_, _, _, _, let options, _, _):
+                    pickerOptions[key] = Set(options.map(\.id))
+                }
+            }
+        }
+
+        let toggles = toggleOverrides.filter { toggleKeys.contains($0.key) }
+        let pickers = pickerOverrides.filter { pickerOptions[$0.key]?.contains($0.value) == true }
+        if toggles != toggleOverrides { toggleOverrides = toggles }
+        if pickers != pickerOverrides { pickerOverrides = pickers }
+    }
+
     func clear() {
         if !toggleOverrides.isEmpty {
             toggleOverrides.removeAll()
@@ -22,11 +45,16 @@ final class OnboardPreferenceOverrideStore: ObservableObject {
     }
 }
 
+private struct OnboardWindowState {
+    var steps: [OnboardStep]
+    var configuration: OnboardConfiguration
+    var currentStepIndex = 0
+    var isBusy = false
+}
+
 @MainActor
 private final class OnboardWindowModel: ObservableObject {
-    @Published var steps: [OnboardStep]
-    @Published var configuration: OnboardConfiguration
-    @Published var currentStepIndex: Int = 0
+    @Published var state: OnboardWindowState
     @Published var replayIntroToken = UUID()
     @Published var replayCelebrationToken = UUID()
     @Published var isPresented = false
@@ -35,8 +63,7 @@ private final class OnboardWindowModel: ObservableObject {
     let preferenceOverrides = OnboardPreferenceOverrideStore()
 
     init(steps: [OnboardStep], configuration: OnboardConfiguration) {
-        self.steps = steps
-        self.configuration = configuration
+        self.state = OnboardWindowState(steps: steps, configuration: configuration)
     }
 }
 
@@ -48,14 +75,21 @@ public final class OnboardWindowController: NSWindowController, NSWindowDelegate
     private let onStepChanged: (@MainActor (Int, OnboardStep) -> Void)?
     private let onCompleted: (@MainActor () -> Void)?
     private let onDismissed: (@MainActor () -> Void)?
-    private var didCompleteFlow = false
+    private var isCheckingClose = false
     private var isSessionActive = false
     private var isInWindowWillClose = false
     private var lastChromeVisible: Bool?
     private var shadowInvalidationTask: Task<Void, Never>?
 
+    /// Overrides the default close policy, which allows closing only when idle.
+    public var shouldClose: (@MainActor (_ isBusy: Bool) -> Bool)?
+
+    public var isBusy: Bool {
+        model.state.isBusy
+    }
+
     public var currentStepIndex: Int {
-        model.currentStepIndex
+        model.state.currentStepIndex
     }
 
     var presentationID: UUID {
@@ -72,11 +106,13 @@ public final class OnboardWindowController: NSWindowController, NSWindowDelegate
         windowTitle: String = "",
         onStepChanged: (@MainActor (Int, OnboardStep) -> Void)? = nil,
         onCompleted: (@MainActor () -> Void)? = nil,
+        shouldClose: (@MainActor (_ isBusy: Bool) -> Bool)? = nil,
         onDismissed: (@MainActor () -> Void)? = nil
     ) {
         self.model = OnboardWindowModel(steps: steps, configuration: configuration)
         self.onStepChanged = onStepChanged
         self.onCompleted = onCompleted
+        self.shouldClose = shouldClose
         self.onDismissed = onDismissed
 
         let window = NSWindow(
@@ -104,8 +140,8 @@ public final class OnboardWindowController: NSWindowController, NSWindowDelegate
                 onChromeVisibilityChanged: { [weak self] visible in
                     self?.setWindowChromeVisible(visible)
                 },
-                onStepChanged: { [weak self] index, step in
-                    self?.onStepChanged?(index, step)
+                onNavigate: { [weak self] action in
+                    self?.navigate(action)
                 },
                 onRestart: { [weak self] in
                     self?.restart()
@@ -129,28 +165,29 @@ public final class OnboardWindowController: NSWindowController, NSWindowDelegate
     }
 
     public func present(replayIntro: Bool = true) {
-        guard let window else { return }
+        guard let window, !(isSessionActive && isBusy) else { return }
         shadowInvalidationTask?.cancel()
         shadowInvalidationTask = nil
         isSessionActive = true
-        didCompleteFlow = false
         model.preferenceOverrides.clear()
-        model.currentStepIndex = 0
+        model.state.currentStepIndex = 0
         model.playIntroOnPresent = replayIntro
         model.presentationID = UUID()
         if replayIntro {
             model.replayIntroToken = UUID()
         }
-        let reduceMotion = model.configuration.simulateReduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let startsFrameless = replayIntro && model.configuration.introStyle != .none && !reduceMotion
+        let reduceMotion = model.state.configuration.simulateReduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let startsFrameless = replayIntro && model.state.configuration.introStyle != .none && !reduceMotion
         setWindowChromeVisible(!startsFrameless)
         model.isPresented = true
-        window.setContentSize(model.configuration.windowSize)
+        window.setContentSize(model.state.configuration.windowSize)
         window.center()
         if isInWindowWillClose {
             // Defer re-ordering until AppKit finishes its ongoing close/orderOut pass.
+            let presentationID = model.presentationID
             Task { @MainActor [weak self] in
-                guard let self, self.isSessionActive, let window = self.window else { return }
+                guard let self, self.isSessionActive, self.model.presentationID == presentationID,
+                      let window = self.window else { return }
                 NSApp?.activate(ignoringOtherApps: true)
                 self.showWindow(nil)
                 window.makeKeyAndOrderFront(nil)
@@ -169,36 +206,69 @@ public final class OnboardWindowController: NSWindowController, NSWindowDelegate
         window.makeKeyAndOrderFront(nil)
     }
 
-    public func update(steps: [OnboardStep], configuration: OnboardConfiguration? = nil) {
-        model.preferenceOverrides.clear()
-        model.steps = steps
-        if let configuration {
-            let sizeChanged = configuration.windowSize != model.configuration.windowSize
-            model.configuration = configuration
-            if sizeChanged {
-                window?.setContentSize(configuration.windowSize)
-            }
+    /// Updates host state while retaining the selected step and surviving preference controls.
+    public func update(
+        steps: [OnboardStep],
+        isBusy: Bool = false,
+        configuration: OnboardConfiguration? = nil
+    ) {
+        let oldState = model.state
+        let previousID = oldState.steps.indices.contains(oldState.currentStepIndex)
+            ? oldState.steps[oldState.currentStepIndex].id
+            : nil
+        let index = steps.firstIndex { $0.id == previousID }
+            ?? min(oldState.currentStepIndex, max(steps.count - 1, 0))
+        let configuration = configuration ?? oldState.configuration
+        model.state = OnboardWindowState(
+            steps: steps, configuration: configuration, currentStepIndex: index, isBusy: isBusy
+        )
+        model.preferenceOverrides.prune(for: steps)
+        if configuration.windowSize != oldState.configuration.windowSize {
+            window?.setContentSize(configuration.windowSize)
         }
-        model.currentStepIndex = steps.isEmpty ? 0 : min(max(model.currentStepIndex, 0), steps.count - 1)
     }
 
     public func selectStep(_ index: Int) {
-        guard !model.steps.isEmpty else { return }
-        model.currentStepIndex = min(max(index, 0), model.steps.count - 1)
+        guard !isBusy, !model.state.steps.isEmpty else { return }
+        model.state.currentStepIndex = min(max(index, 0), model.state.steps.count - 1)
+    }
+
+    func navigate(_ action: OnboardNavigationAction) {
+        let state = model.state
+        let index = state.currentStepIndex
+        guard isSessionActive, !state.isBusy, state.steps.indices.contains(index) else { return }
+
+        let step = state.steps[index]
+        let destination: Int
+        switch action {
+        case .back:
+            guard index > 0, !step.isComplete else { return }
+            destination = index - 1
+        case .advance:
+            guard step.canContinue else { return }
+            if step.isComplete || index == state.steps.count - 1 {
+                finishFlow()
+                return
+            }
+            destination = index + 1
+        }
+
+        model.state.currentStepIndex = destination
+        onStepChanged?(destination, state.steps[destination])
     }
 
     public func restart() {
-        guard isSessionActive else { return }
+        guard isSessionActive, !isBusy else { return }
         model.preferenceOverrides.clear()
-        let previousIndex = model.currentStepIndex
-        model.currentStepIndex = 0
-        if !model.steps.isEmpty, previousIndex != 0 {
-            onStepChanged?(0, model.steps[0])
-        }
-        let reduceMotion = model.configuration.simulateReduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let startsFrameless = model.configuration.introStyle != .none && !reduceMotion
+        let previousIndex = model.state.currentStepIndex
+        model.state.currentStepIndex = 0
+        let reduceMotion = model.state.configuration.simulateReduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let startsFrameless = model.state.configuration.introStyle != .none && !reduceMotion
         setWindowChromeVisible(!startsFrameless)
         model.replayIntroToken = UUID()
+        if previousIndex != 0 {
+            onStepChanged?(0, model.state.steps[0])
+        }
     }
 
     public func replayIntro() {
@@ -209,6 +279,13 @@ public final class OnboardWindowController: NSWindowController, NSWindowDelegate
         model.replayCelebrationToken = UUID()
     }
 
+    /// Requests the same close check as the window's close button.
+    public func requestClose() {
+        guard isSessionActive, !isCheckingClose else { return }
+        window?.performClose(nil)
+    }
+
+    /// Closes the current session directly, bypassing the close policy.
     public func closeWindow() {
         guard isSessionActive, let window else { return }
         window.close()
@@ -232,7 +309,7 @@ public final class OnboardWindowController: NSWindowController, NSWindowDelegate
                     button?.animator().alphaValue = 1
                 }
             }
-            let delaySeconds = max(0.22, 0.42 / model.configuration.effectiveAnimationSpeed)
+            let delaySeconds = max(0.22, 0.42 / model.state.configuration.effectiveAnimationSpeed)
             let delayMs = Int((delaySeconds * 1000).rounded())
             shadowInvalidationTask = Task { @MainActor [weak window] in
                 try? await Task.sleep(for: .milliseconds(delayMs))
@@ -247,55 +324,63 @@ public final class OnboardWindowController: NSWindowController, NSWindowDelegate
     }
 
     func finishFlow() {
-        guard isSessionActive else { return }
+        guard isSessionActive, !isBusy else { return }
         isSessionActive = false
-        didCompleteFlow = true
         model.isPresented = false
         window?.close()
         onCompleted?()
+    }
+
+    public func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard !isCheckingClose else { return false }
+        guard let shouldClose else { return !isBusy }
+
+        let wasActive = isSessionActive
+        let presentationID = model.presentationID
+        isCheckingClose = true
+        defer { isCheckingClose = false }
+        let allowed = shouldClose(isBusy)
+        // A host can close or replace the session synchronously from its policy.
+        return allowed && isSessionActive == wasActive && model.presentationID == presentationID
     }
 
     public func windowWillClose(_ notification: Notification) {
         shadowInvalidationTask?.cancel()
         shadowInvalidationTask = nil
         model.isPresented = false
-        guard isSessionActive else {
-            didCompleteFlow = false
-            return
-        }
+        guard isSessionActive else { return }
+
         isSessionActive = false
-        let wasCompleted = didCompleteFlow
-        didCompleteFlow = false
-        if !wasCompleted {
-            isInWindowWillClose = true
-            defer { isInWindowWillClose = false }
-            onDismissed?()
-        }
+        let wasClosing = isInWindowWillClose
+        isInWindowWillClose = true
+        defer { isInWindowWillClose = wasClosing }
+        onDismissed?()
     }
 }
 
 private struct OnboardWindowHostView: View {
     @ObservedObject var model: OnboardWindowModel
     let onChromeVisibilityChanged: @MainActor (Bool) -> Void
-    let onStepChanged: @MainActor (Int, OnboardStep) -> Void
+    let onNavigate: @MainActor (OnboardNavigationAction) -> Void
     let onRestart: @MainActor () -> Void
     let onCompleted: @MainActor () -> Void
 
     var body: some View {
         if model.isPresented {
             OnboardFlowView(
-                steps: model.steps,
-                configuration: model.configuration,
-                currentStepIndex: $model.currentStepIndex,
+                steps: model.state.steps,
+                configuration: model.state.configuration,
+                currentStepIndex: $model.state.currentStepIndex,
                 replayIntroToken: model.replayIntroToken,
                 replayCelebrationToken: model.replayCelebrationToken,
                 showsCardChrome: true,
                 isHostedInWindow: true,
                 preferenceOverrides: model.preferenceOverrides,
                 skipInitialIntro: !model.playIntroOnPresent,
+                onHostedNavigation: onNavigate,
                 onWindowChromeVisibilityChanged: onChromeVisibilityChanged,
-                onStepChanged: onStepChanged,
                 onRestart: onRestart,
+                isBusy: model.state.isBusy,
                 onCompleted: onCompleted
             )
             .id(model.presentationID)

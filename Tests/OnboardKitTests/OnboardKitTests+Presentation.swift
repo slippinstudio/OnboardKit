@@ -88,23 +88,4 @@ extension OnboardKitTests {
             onCompleted: store.markDismissed
         )
     }
-
-    @Test("Window controller preference override store clears on update")
-    @MainActor
-    func preferenceOverrideStoreClearsOnUpdate() {
-        let steps = [OnboardStep.welcome(OnboardWelcomeContent(title: "Hi", subtitle: "Sub"))]
-        let controller = OnboardWindowController(
-            steps: steps,
-            configuration: OnboardConfiguration(introStyle: .none)
-        )
-        let launchKey = OnboardPreferenceOverrideKey(stepID: "prefs", itemID: "launch")
-        let channelKey = OnboardPreferenceOverrideKey(stepID: "prefs", itemID: "channel")
-        controller.preferenceOverrides.toggleOverrides[launchKey] = true
-        controller.preferenceOverrides.pickerOverrides[channelKey] = "beta"
-        #expect(controller.preferenceOverrides.toggleOverrides[launchKey] == true)
-
-        controller.update(steps: steps)
-        #expect(controller.preferenceOverrides.toggleOverrides.isEmpty)
-        #expect(controller.preferenceOverrides.pickerOverrides.isEmpty)
-    }
 }

@@ -24,14 +24,9 @@ struct OnboardPermissionsStepView: View {
 
     private func permissionRow(_ item: OnboardPermissionItem) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(statusColor(item.status).opacity(0.13))
-                    .frame(width: 34, height: 34)
-                Image(systemName: item.systemImage)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(statusColor(item.status))
-            }
+            OnboardRowIcon(
+                icon: item.icon, defaultTint: statusColor(item.status), size: 34, symbolSize: 15, cornerRadius: 8
+            )
 
             VStack(alignment: .leading, spacing: 3) {
                 ViewThatFits(in: .horizontal) {
@@ -190,52 +185,6 @@ struct OnboardPermissionsStepView: View {
             return reason
         case .granted, .checking, .requiresApproval, .notGranted:
             return nil
-        }
-    }
-}
-
-/// OS-adaptive inline action button: native Liquid Glass capsules on macOS 26+,
-/// standard bordered controls on macOS 13–15.
-private struct OnboardAdaptiveActionButton: ViewModifier {
-    let prominent: Bool
-    let tint: Color?
-
-    func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            if prominent {
-                content
-                    .buttonStyle(.glassProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
-                    .tint(tint)
-            } else {
-                content
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
-                    .tint(tint)
-            }
-        } else {
-            legacyButton(content)
-        }
-        #else
-        legacyButton(content)
-        #endif
-    }
-
-    @ViewBuilder
-    private func legacyButton(_ content: Content) -> some View {
-        if prominent {
-            content
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .tint(tint)
-        } else {
-            content
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .tint(tint)
         }
     }
 }

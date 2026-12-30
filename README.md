@@ -7,15 +7,15 @@ Composable, animated macOS onboarding flow and welcome window kit for Swift.
 
 ## Features
 
-- **Portrait card aesthetic**: Clean `420 × 520` transparent-titlebar card with generous padding, hero typography, capsule navigation buttons, and an animated progress indicator.
-- **Composable steps**: Pick 1 to N steps in any order—`.welcome`, `.highlights`, `.permissions`, `.preferences`, `.custom`, and `.complete`. Single-step flows automatically hide step dots and the Back button.
+- **Portrait card aesthetic**: Fixed-size `420 × 520` transparent-titlebar card with generous padding, hero typography, capsule navigation buttons, and an animated progress indicator.
+- **Composable steps**: Pick 1 to N steps in any order—`.welcome`, `.highlights`, `.permissions`, `.preferences`, `.tasks`, `.custom`, and `.complete`. Single-step flows automatically hide step dots and the Back button.
 - **Modular animations**:
   - **Intro**: `.orbit` (default, converging orbital rings), `.liquidFocus` (depth pull-focus with icon-masked sheen), `.shatter` (4×4 shard burst), or `.none`.
   - **Transitions**: `.fade` (default) or `.slideFade` (direction-aware).
   - **Celebration**: `.confetti` (default, spring checkmark + 24 radiating particles), `.pulse` (staggered halo rings), or `.none`.
   - Every animation respects macOS `Reduce Motion` automatically.
 - **Launch persistence**: `OnboardPresentationStore` manages `UserDefaults` dismissal tracking, login-item suppression, and external-action suppression.
-- **Localized chrome**: Built-in Simplified Chinese and English chrome strings plus `OnboardChromeCopy` override for host apps supporting more languages.
+- **Localized chrome**: Built-in chrome in English, Simplified and Traditional Chinese, Japanese, Korean, German, French, and Spanish.
 
 ## Installation
 
@@ -55,7 +55,7 @@ final class OnboardingCoordinator {
                     items: [
                         OnboardPermissionItem(
                             id: "accessibility",
-                            systemImage: "hand.raised.fill",
+                            icon: .system("hand.raised.fill"),
                             title: "Accessibility",
                             description: "Required to control other app windows.",
                             isRequired: true,
@@ -96,11 +96,46 @@ final class OnboardingCoordinator {
 | Step | Purpose |
 | --- | --- |
 | `.welcome` | Hero app icon, optional badge, title, and subtitle. |
-| `.highlights` | Feature list with tinted SF Symbols and optional footnote. |
+| `.highlights` | Feature list with icons and an optional footnote. |
 | `.permissions` | Required/optional permission rows with status badges, reasons, and `onRefresh` hooks. |
 | `.preferences` | Grouped toggles and pickers for first-run defaults. |
+| `.tasks` | Host-managed setup tasks with statuses, progress, and optional actions. |
 | `.custom` | Escape hatch for any host-owned SwiftUI view with optional `canContinue` gating. |
 | `.complete` | Celebration checkmark badge, closing copy, and optional primary button title override. |
+
+### Tasks and Navigation Locking
+
+A `.tasks` step can continue once all required tasks reach `.completed`. Use `.running(progress: nil)` for an indeterminate bar or pass a fraction to show a bar and percentage. Finite values are clamped to `0...1`. Non-finite values display as indeterminate. The host runs tasks and updates their status.
+
+```swift
+let setup = OnboardStep.tasks(OnboardTasksContent(
+    title: "Set up your workspace",
+    items: [
+        OnboardTaskItem(
+            id: "workspace",
+            icon: .system("folder"),
+            title: "Prepare files",
+            status: .running(progress: 0.4),
+            isRequired: true
+        )
+    ]
+))
+
+// Use stable step and item IDs when updating the full flow.
+controller.update(steps: [setup], isBusy: true)
+```
+
+Pass `isBusy` to the controller's `update` method or to an embedded `OnboardFlowView` to lock Back, Next, Finish, and Restart. The window rejects close requests while busy by default. Set `shouldClose` to customize this policy. `requestClose()` uses the same policy as the window's close button, and `closeWindow()` closes directly. Updates keep the current step by ID and retain valid preference overrides.
+
+### Icons and Chrome Copy
+
+Highlight, permission, and task rows accept `.system("name", tint: .blue)` for a custom tint, `.system("name")` for the row's default tint, or `.image(nsImage)` for original colors. Welcome and configuration app icons accept `NSImage`. Start with the locale's default chrome copy and override the strings you need.
+
+```swift
+var copy = OnboardChromeCopy.defaults(for: .fr)
+copy.finish = "Ouvrir l’app"
+let configuration = OnboardConfiguration(locale: .fr, chromeCopy: copy)
+```
 
 ### `OnboardConfiguration` Defaults
 
@@ -129,7 +164,7 @@ Apps that need side-docked System Settings guidance can pair `OnboardKit` with [
 
 - Switch between flow presets (`All Steps`, `Standard`, `Light Guide`, `Single Card`) and toggle individual steps.
 - Preview `.orbit`, `.liquidFocus`, `.shatter`, `.none`, `.fade`, `.slideFade`, `.confetti`, and `.pulse` (including animation speed and simulated Reduce Motion).
-- Test mock permission states, Light/Dark appearance, Simplified Chinese/English copy, card sizes, and the standalone window.
+- Test mock permissions, simulated task progress, busy navigation, close interception, localized chrome, and both card sizes.
 
 ```bash
 open Playground/OnboardKitPlayground.xcodeproj

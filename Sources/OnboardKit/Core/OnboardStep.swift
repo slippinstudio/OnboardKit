@@ -1,6 +1,12 @@
 import AppKit
 import SwiftUI
 
+/// A row icon supplied as an SF Symbol or a host-owned image.
+public enum OnboardIcon {
+    case system(String, tint: Color? = nil)
+    case image(NSImage)
+}
+
 /// Content for the `.welcome` step.
 public struct OnboardWelcomeContent {
     public var title: String
@@ -24,21 +30,18 @@ public struct OnboardWelcomeContent {
 /// Single feature highlight row inside a `.highlights` step.
 public struct OnboardHighlightItem: Identifiable {
     public var id: String
-    public var systemImage: String
-    public var tint: Color
+    public var icon: OnboardIcon
     public var title: String
     public var description: String
 
     public init(
         id: String,
-        systemImage: String,
-        tint: Color = .accentColor,
+        icon: OnboardIcon,
         title: String,
         description: String
     ) {
         self.id = id
-        self.systemImage = systemImage
-        self.tint = tint
+        self.icon = icon
         self.title = title
         self.description = description
     }
@@ -67,7 +70,7 @@ public struct OnboardHighlightsContent {
 /// Single permission row inside a `.permissions` step.
 public struct OnboardPermissionItem: Identifiable {
     public var id: String
-    public var systemImage: String
+    public var icon: OnboardIcon
     public var title: String
     public var description: String
     public var isRequired: Bool
@@ -77,7 +80,7 @@ public struct OnboardPermissionItem: Identifiable {
 
     public init(
         id: String,
-        systemImage: String,
+        icon: OnboardIcon,
         title: String,
         description: String,
         isRequired: Bool = false,
@@ -86,7 +89,7 @@ public struct OnboardPermissionItem: Identifiable {
         onRequest: @escaping @MainActor () -> Void
     ) {
         self.id = id
-        self.systemImage = systemImage
+        self.icon = icon
         self.title = title
         self.description = description
         self.isRequired = isRequired
@@ -229,6 +232,7 @@ public enum OnboardStepKind {
     case highlights(OnboardHighlightsContent)
     case permissions(OnboardPermissionsContent)
     case preferences(OnboardPreferencesContent)
+    case tasks(OnboardTasksContent)
     case complete(OnboardCompleteContent)
     case custom(OnboardCustomContent)
 }
@@ -258,6 +262,8 @@ public struct OnboardStep: Identifiable {
     public var canContinue: Bool {
         switch kind {
         case .permissions(let content):
+            return content.canContinue
+        case .tasks(let content):
             return content.canContinue
         case .custom(let content):
             return content.canContinue
@@ -296,6 +302,14 @@ public struct OnboardStep: Identifiable {
         nextButtonTitle: String? = nil
     ) -> OnboardStep {
         OnboardStep(id: id, kind: .preferences(content), nextButtonTitle: nextButtonTitle)
+    }
+
+    public static func tasks(
+        id: String = "tasks",
+        _ content: OnboardTasksContent,
+        nextButtonTitle: String? = nil
+    ) -> OnboardStep {
+        OnboardStep(id: id, kind: .tasks(content), nextButtonTitle: nextButtonTitle)
     }
 
     public static func complete(

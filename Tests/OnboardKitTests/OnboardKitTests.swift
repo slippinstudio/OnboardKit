@@ -10,7 +10,7 @@ struct OnboardKitTests {
     func permissionsCanContinueLogic() {
         let requiredPending = OnboardPermissionItem(
             id: "fda",
-            systemImage: "internaldrive.fill",
+            icon: .system("internaldrive.fill"),
             title: "Full Disk Access",
             description: "Needed to read messages.",
             isRequired: true,
@@ -19,7 +19,7 @@ struct OnboardKitTests {
         )
         let optionalPending = OnboardPermissionItem(
             id: "ax",
-            systemImage: "hand.raised.fill",
+            icon: .system("hand.raised.fill"),
             title: "Accessibility",
             description: "Optional auto-paste.",
             isRequired: false,
@@ -28,7 +28,7 @@ struct OnboardKitTests {
         )
         let requiredGranted = OnboardPermissionItem(
             id: "fda",
-            systemImage: "internaldrive.fill",
+            icon: .system("internaldrive.fill"),
             title: "Full Disk Access",
             description: "Needed to read messages.",
             isRequired: true,
@@ -81,23 +81,11 @@ struct OnboardKitTests {
         #expect(enCopy.restart == "Restart")
         #expect(enCopy.stepCounter(current: 2, total: 4) == "Step 2 of 4")
 
-        let customCopy = OnboardChromeCopy(
-            back: "Zurück",
-            next: "Weiter",
-            start: "Los geht’s",
-            finish: "Fertig",
-            grant: "Erlauben",
-            granted: "Erlaubt",
-            pendingApproval: "Warten",
-            denied: "Abgelehnt",
-            checking: "Prüfen",
-            unavailable: "Nicht verfügbar",
-            requiredBadge: "Erforderlich",
-            optionalBadge: "Optional",
-            restart: "Neu starten",
-            stepCounterFormat: { current, total in "Schritt \(current)/\(total)" }
-        )
+        var customCopy = OnboardChromeCopy.defaults(for: .de)
+        customCopy.pendingApproval = "Warten"
+        customCopy.stepCounterFormat = { current, total in "Schritt \(current)/\(total)" }
         let resolvedCustom = OnboardChromeCopy.resolved(for: .en, override: customCopy)
+        #expect(resolvedCustom.pendingApproval == "Warten")
         #expect(resolvedCustom.start == "Los geht’s")
         #expect(resolvedCustom.restart == "Neu starten")
         #expect(resolvedCustom.stepCounter(current: 1, total: 3) == "Schritt 1/3")
@@ -151,7 +139,7 @@ struct OnboardKitTests {
                 items: [
                     OnboardPermissionItem(
                         id: "ax",
-                        systemImage: "hand.raised.fill",
+                        icon: .system("hand.raised.fill"),
                         title: "Accessibility",
                         description: "Optional.",
                         isRequired: false,
@@ -248,7 +236,7 @@ struct OnboardKitTests {
     func resolvesChromeCopyAcrossAllEightLocales() {
         for language in OnboardLanguage.allCases {
             let locale = language.locale
-            let copy = OnboardChromeCopy.resolved(for: locale)
+            let copy = OnboardChromeCopy.defaults(for: locale)
             #expect(!locale.displayName(in: locale).isEmpty)
             #expect(!copy.back.isEmpty)
             #expect(!copy.next.isEmpty)
@@ -260,6 +248,9 @@ struct OnboardKitTests {
             #expect(!copy.denied.isEmpty)
             #expect(!copy.checking.isEmpty)
             #expect(!copy.unavailable.isEmpty)
+            let taskLabels = [copy.taskPending, copy.checking, copy.taskRunning, copy.taskCompleted, copy.taskFailed]
+            #expect(taskLabels.allSatisfy { !$0.isEmpty })
+            #expect(Set(taskLabels).count == taskLabels.count)
             #expect(!copy.requiredBadge.isEmpty)
             #expect(!copy.optionalBadge.isEmpty)
             #expect(!copy.restart.isEmpty)

@@ -5,6 +5,19 @@ All notable changes to OnboardKit will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.4] - 2026-12-30
+
+### Added
+- Added native `.tasks` onboarding step (`OnboardTasksContent`, `OnboardTaskItem`, `OnboardTaskStatus`, `OnboardTaskAction`, and `OnboardTasksStepView`) with required-task continuation gating, determinate and indeterminate linear progress bars, primary and secondary actions, and VoiceOver support.
+- Added unified `OnboardIcon` (`.system(String, tint: Color? = nil)` and `.image(NSImage)`) across highlights, permissions, and tasks.
+- Added flow-level busy locking (`isBusy`) across `OnboardFlowView` and `OnboardWindowController` (locking Back, Next/Finish, Return shortcut, Restart, and hosted navigation), plus window close interception via `shouldClose` and `requestClose()`.
+- Added `OnboardChromeCopy.defaults(for:)` with mutable properties and built-in 8-language defaults including `.tasks` status labels.
+- Added a `.tasks` demo step in `OnboardKitPlayground` and expanded unit tests covering tasks, busy locking, close policies, picker option pruning, and live-guarded navigation.
+
+### Changed
+- Replaced string/tint icon fields with `OnboardIcon` across `OnboardHighlightItem` and `OnboardPermissionItem`, and replaced the 14-parameter `OnboardChromeCopy` initializer with `OnboardChromeCopy.defaults(for:)`.
+- Updated `OnboardWindowController.update(steps:isBusy:configuration:)` to preserve the active step by stable `id` and prune only removed preference controls and invalid picker option overrides.
+
 ## [1.0.3] - 2026-12-29
 
 ### Changed

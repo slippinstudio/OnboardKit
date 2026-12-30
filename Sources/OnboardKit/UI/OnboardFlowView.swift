@@ -1,6 +1,11 @@
 import AppKit
 import SwiftUI
 
+enum OnboardNavigationAction {
+    case back
+    case advance
+}
+
 private struct OnboardHeroIconFrameKey: PreferenceKey {
     static let defaultValue: CGRect? = nil
 
@@ -20,9 +25,11 @@ public struct OnboardFlowView: View {
     public let showsCardChrome: Bool
     private let isHostedInWindow: Bool
     private let preferenceOverrides: OnboardPreferenceOverrideStore?
+    private let onHostedNavigation: (@MainActor (OnboardNavigationAction) -> Void)?
     public let onWindowChromeVisibilityChanged: (@MainActor (Bool) -> Void)?
     public let onStepChanged: (@MainActor (Int, OnboardStep) -> Void)?
     public let onRestart: (@MainActor () -> Void)?
+    public let isBusy: Bool
     public let onCompleted: @MainActor () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -46,6 +53,7 @@ public struct OnboardFlowView: View {
         onWindowChromeVisibilityChanged: (@MainActor (Bool) -> Void)? = nil,
         onStepChanged: (@MainActor (Int, OnboardStep) -> Void)? = nil,
         onRestart: (@MainActor () -> Void)? = nil,
+        isBusy: Bool = false,
         onCompleted: @escaping @MainActor () -> Void
     ) {
         self.init(
@@ -61,6 +69,7 @@ public struct OnboardFlowView: View {
             onWindowChromeVisibilityChanged: onWindowChromeVisibilityChanged,
             onStepChanged: onStepChanged,
             onRestart: onRestart,
+            isBusy: isBusy,
             onCompleted: onCompleted
         )
     }
@@ -75,9 +84,11 @@ public struct OnboardFlowView: View {
         isHostedInWindow: Bool,
         preferenceOverrides: OnboardPreferenceOverrideStore?,
         skipInitialIntro: Bool,
+        onHostedNavigation: (@MainActor (OnboardNavigationAction) -> Void)? = nil,
         onWindowChromeVisibilityChanged: (@MainActor (Bool) -> Void)? = nil,
         onStepChanged: (@MainActor (Int, OnboardStep) -> Void)? = nil,
         onRestart: (@MainActor () -> Void)? = nil,
+        isBusy: Bool = false,
         onCompleted: @escaping @MainActor () -> Void
     ) {
         self.steps = steps
@@ -88,9 +99,11 @@ public struct OnboardFlowView: View {
         self.showsCardChrome = showsCardChrome
         self.isHostedInWindow = isHostedInWindow
         self.preferenceOverrides = preferenceOverrides
+        self.onHostedNavigation = onHostedNavigation
         self.onWindowChromeVisibilityChanged = onWindowChromeVisibilityChanged
         self.onStepChanged = onStepChanged
         self.onRestart = onRestart
+        self.isBusy = isBusy
         self.onCompleted = onCompleted
         let startsWithIntro = configuration.introStyle != .none && !skipInitialIntro
         let startsFrameless = startsWithIntro && !configuration.simulateReduceMotion
@@ -108,6 +121,10 @@ public struct OnboardFlowView: View {
 
     private var isInteractionReady: Bool {
         introFinished || configuration.introStyle == .none
+    }
+
+    private var canNavigate: Bool {
+        isInteractionReady && !isBusy
     }
 
     private var copy: OnboardChromeCopy {
@@ -329,8 +346,8 @@ public struct OnboardFlowView: View {
                 OnboardRestartButton(title: copy.restart, action: handleRestart)
                     .padding(.trailing, 14)
                     .opacity(chromeRevealProgress)
-                    .allowsHitTesting(isInteractionReady)
-                    .disabled(!isInteractionReady)
+                    .allowsHitTesting(canNavigate)
+                    .disabled(!canNavigate)
             }
         }
         .frame(height: 36)
@@ -349,7 +366,7 @@ public struct OnboardFlowView: View {
                             .padding(.horizontal, 44)
                             .padding(.bottom, 16)
                     }
-                    .id("\(clampedIndex)-\(step.id)")
+                    .id(step.id)
                     .transition(stepTransition)
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
@@ -366,7 +383,7 @@ public struct OnboardFlowView: View {
                                 .padding(.bottom, 12)
                         }
                     }
-                    .id("\(clampedIndex)-\(step.id)")
+                    .id(step.id)
                     .transition(stepTransition)
                 }
             }
@@ -396,6 +413,8 @@ public struct OnboardFlowView: View {
             return (content.title, content.subtitle)
         case .preferences(let content):
             return (content.title, content.subtitle)
+        case .tasks(let content):
+            return (content.title, content.subtitle ?? "")
         case .custom(let content):
             if content.title != nil || content.subtitle != nil {
                 return (content.title ?? "", content.subtitle ?? "")
@@ -425,6 +444,8 @@ public struct OnboardFlowView: View {
                 content: content,
                 preferenceOverrides: preferenceOverrides
             )
+        case .tasks(let content):
+            OnboardTasksStepView(content: content, copy: copy)
         case .complete(let content):
             completeContentView(content)
         case .custom(let content):
@@ -489,14 +510,9 @@ public struct OnboardFlowView: View {
             VStack(alignment: .leading, spacing: 18) {
                 ForEach(content.items) { item in
                     HStack(alignment: .center, spacing: 14) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(item.tint.opacity(0.14))
-                                .frame(width: 38, height: 38)
-                            Image(systemName: item.systemImage)
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(item.tint)
-                        }
+                        OnboardRowIcon(
+                            icon: item.icon, defaultTint: .accentColor, size: 38, symbolSize: 17, cornerRadius: 10
+                        )
 
                         VStack(alignment: .leading, spacing: 3) {
                             Text(item.title)
@@ -605,7 +621,7 @@ public struct OnboardFlowView: View {
                             .padding(.horizontal, 6)
                     }
                     .modifier(OnboardFooterCapsuleButton(prominent: true))
-                    .disabled(!step.canContinue || !isInteractionReady)
+                    .disabled(!step.canContinue || !canNavigate)
                     .keyboardShortcut(.return, modifiers: [])
                     .matchedGeometryEffect(id: "primaryAction", in: footerNamespace)
                 }
@@ -614,7 +630,7 @@ public struct OnboardFlowView: View {
                 HStack(spacing: 8) {
                     Button(copy.back, action: goBack)
                         .modifier(OnboardFooterCapsuleButton(prominent: false))
-                        .disabled(!isInteractionReady)
+                        .disabled(!canNavigate)
                         .transition(effectiveReduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
 
                     Spacer(minLength: 4)
@@ -628,7 +644,7 @@ public struct OnboardFlowView: View {
 
                     Button(primaryButtonTitle, action: advance)
                         .modifier(OnboardFooterCapsuleButton(prominent: true))
-                        .disabled(!step.canContinue || !isInteractionReady)
+                        .disabled(!step.canContinue || !canNavigate)
                         .keyboardShortcut(.return, modifiers: [])
                         .matchedGeometryEffect(id: "primaryAction", in: footerNamespace)
                 }
@@ -643,7 +659,12 @@ public struct OnboardFlowView: View {
     }
 
     private func advance() {
-        guard isInteractionReady, let currentStep, currentStep.canContinue else { return }
+        guard canNavigate else { return }
+        if let onHostedNavigation {
+            onHostedNavigation(.advance)
+            return
+        }
+        guard let currentStep, currentStep.canContinue else { return }
         if isLastStep || currentStep.isComplete {
             onCompleted()
             return
@@ -655,7 +676,12 @@ public struct OnboardFlowView: View {
     }
 
     private func goBack() {
-        guard isInteractionReady, clampedIndex > 0 else { return }
+        guard canNavigate else { return }
+        if let onHostedNavigation {
+            onHostedNavigation(.back)
+            return
+        }
+        guard clampedIndex > 0 else { return }
         navigationDirection.isForward = false
         let previousIndex = clampedIndex - 1
         currentStepIndex = previousIndex
@@ -663,7 +689,7 @@ public struct OnboardFlowView: View {
     }
 
     private func handleRestart() {
-        guard isInteractionReady else { return }
+        guard canNavigate else { return }
         if let onRestart {
             onRestart()
             return

@@ -15,14 +15,14 @@ private enum FlowPreset: String, CaseIterable, Identifiable {
         case .allSteps:
             return OnboardStrings.text(
                 locale: locale,
-                en: "All Steps (6)",
-                zhHans: "全功能 (6 步)",
-                zhHant: "全功能 (6 步)",
-                ja: "全ステップ (6)",
-                ko: "전체 단계 (6)",
-                de: "Alle Schritte (6)",
-                fr: "Toutes les étapes (6)",
-                es: "Todos los pasos (6)"
+                en: "All Steps (7)",
+                zhHans: "全功能 (7 步)",
+                zhHant: "全功能 (7 步)",
+                ja: "全ステップ (7)",
+                ko: "전체 단계 (7)",
+                de: "Alle Schritte (7)",
+                fr: "Toutes les étapes (7)",
+                es: "Todos los pasos (7)"
             )
         case .standard:
             return OnboardStrings.text(
@@ -215,6 +215,7 @@ private final class PlaygroundState: ObservableObject {
     @Published var includeHighlights = true
     @Published var includePermissions = true
     @Published var includePreferences = true
+    @Published var includeTasks = true
     @Published var includeCustom = true
     @Published var includeComplete = true
 
@@ -244,10 +245,23 @@ private final class PlaygroundState: ObservableObject {
     @Published var updateChannel = "weekly"
     @Published var customInstalled = false
 
+    @Published var simulateBusy = false
+    @Published var allowCloseWhileBusy = false
+    @Published var taskStatus: OnboardTaskStatus = .pending
+
+    var isBusy: Bool {
+        if simulateBusy { return true }
+        switch taskStatus {
+        case .checking, .running: return true
+        case .pending, .completed, .failed: return false
+        }
+    }
+
     @Published var statusLog: String = ""
 
     let demoIcon: NSImage = makeDemoAppIcon()
     private var windowController: OnboardWindowController?
+    private var demoTask: Task<Void, Never>?
     private var mockPermissionTasks: [MockPermissionKind: Task<Void, Never>] = [:]
 
     func applyPreset(_ preset: FlowPreset) {
@@ -258,6 +272,7 @@ private final class PlaygroundState: ObservableObject {
             includeHighlights = true
             includePermissions = true
             includePreferences = true
+            includeTasks = true
             includeCustom = true
             includeComplete = true
             introStyle = .orbit
@@ -269,6 +284,7 @@ private final class PlaygroundState: ObservableObject {
             includeHighlights = false
             includePermissions = true
             includePreferences = true
+            includeTasks = false
             includeCustom = false
             includeComplete = true
             introStyle = .orbit
@@ -280,6 +296,7 @@ private final class PlaygroundState: ObservableObject {
             includeHighlights = true
             includePermissions = false
             includePreferences = true
+            includeTasks = false
             includeCustom = false
             includeComplete = false
             introStyle = .liquidFocus
@@ -291,6 +308,7 @@ private final class PlaygroundState: ObservableObject {
             includeHighlights = false
             includePermissions = false
             includePreferences = false
+            includeTasks = false
             includeCustom = false
             includeComplete = false
             introStyle = .none
@@ -375,8 +393,7 @@ private final class PlaygroundState: ObservableObject {
                 items: [
                     OnboardHighlightItem(
                         id: "composable",
-                        systemImage: "square.grid.2x2.fill",
-                        tint: .blue,
+                        icon: .system("square.grid.2x2.fill", tint: .blue),
                         title: OnboardStrings.text(
                             locale: locale,
                             en: "Composable Steps",
@@ -391,8 +408,8 @@ private final class PlaygroundState: ObservableObject {
                         description: OnboardStrings.text(
                             locale: locale,
                             en: "Use a single welcome card or a full multi-step wizard.",
-                            zhHans: "1 步极简卡片或 6 步完整向导，自由增减与排序。",
-                            zhHant: "1 步極簡卡片或 6 步完整精靈，自由增減與排序。",
+                            zhHans: "1 步极简卡片或 7 步完整向导，自由增减与排序。",
+                            zhHant: "1 步極簡卡片或 7 步完整精靈，自由增減與排序。",
                             ja: "1枚のカードから複数ステップのウィザードまで自由自在。",
                             ko: "단일 카드부터 다단계 마법사까지 자유롭게 구성하세요.",
                             de: "Von einer Einzelkarte bis zum mehrstufigen Assistenten.",
@@ -402,8 +419,7 @@ private final class PlaygroundState: ObservableObject {
                     ),
                     OnboardHighlightItem(
                         id: "motion",
-                        systemImage: "sparkles",
-                        tint: .purple,
+                        icon: .system("sparkles", tint: .purple),
                         title: OnboardStrings.text(
                             locale: locale,
                             en: "Modular Motion",
@@ -429,8 +445,7 @@ private final class PlaygroundState: ObservableObject {
                     ),
                     OnboardHighlightItem(
                         id: "grantkit",
-                        systemImage: "lock.shield.fill",
-                        tint: .green,
+                        icon: .system("lock.shield.fill", tint: .green),
                         title: OnboardStrings.text(
                             locale: locale,
                             en: "GrantKit Ready",
@@ -496,7 +511,7 @@ private final class PlaygroundState: ObservableObject {
                 items: [
                     OnboardPermissionItem(
                         id: "fda",
-                        systemImage: "internaldrive.fill",
+                        icon: .system("internaldrive.fill"),
                         title: OnboardStrings.text(
                             locale: locale,
                             en: "Full Disk Access",
@@ -527,7 +542,7 @@ private final class PlaygroundState: ObservableObject {
                     ),
                     OnboardPermissionItem(
                         id: "ax",
-                        systemImage: "hand.raised.fill",
+                        icon: .system("hand.raised.fill"),
                         title: OnboardStrings.text(
                             locale: locale,
                             en: "Accessibility",
@@ -702,6 +717,36 @@ private final class PlaygroundState: ObservableObject {
                             self?.updateChannel = value
                             self?.syncStandaloneWindow()
                         }
+                    )
+                ]
+            )))
+        }
+
+        if includeTasks {
+            result.append(.tasks(OnboardTasksContent(
+                title: "Setup Tasks",
+                subtitle: "Run the simulated setup to continue.",
+                items: [
+                    OnboardTaskItem(
+                        id: "setup",
+                        icon: .system("shippingbox.fill"),
+                        title: "Prepare the workspace",
+                        detail: "Check prerequisites and show progress while the workspace is prepared.",
+                        status: taskStatus,
+                        isRequired: true,
+                        primaryAction: OnboardTaskAction("Run Setup", isEnabled: !isBusy) { [weak self] in
+                            self?.runDemoTask()
+                        },
+                        secondaryAction: OnboardTaskAction("Cancel", isEnabled: demoTask != nil) { [weak self] in
+                            self?.cancelDemoTask()
+                        }
+                    ),
+                    OnboardTaskItem(
+                        id: "optional",
+                        icon: .image(demoIcon),
+                        title: "Import sample preferences",
+                        detail: "The sample file is unavailable. You can continue without importing it.",
+                        status: .failed
                     )
                 ]
             )))
@@ -1012,8 +1057,45 @@ private final class PlaygroundState: ObservableObject {
         }
     }
 
+    private func runDemoTask() {
+        demoTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(350))
+                self?.setDemoTaskStatus(.running(progress: nil))
+                try await Task.sleep(for: .milliseconds(350))
+                for tick in 0...10 {
+                    self?.setDemoTaskStatus(.running(progress: Double(tick) / 10))
+                    try await Task.sleep(for: .milliseconds(120))
+                }
+                self?.demoTask = nil
+                self?.setDemoTaskStatus(.completed)
+            } catch {
+                // Cancellation is reflected synchronously by cancelDemoTask().
+            }
+        }
+        setDemoTaskStatus(.checking)
+    }
+
+    private func cancelDemoTask() {
+        demoTask?.cancel()
+        demoTask = nil
+        setDemoTaskStatus(.pending)
+    }
+
+    private func setDemoTaskStatus(_ status: OnboardTaskStatus) {
+        taskStatus = status
+        syncStandaloneWindow()
+    }
+
+    func requestStandaloneClose() {
+        windowController?.requestClose()
+    }
+
     func openStandaloneWindow() {
-        windowController?.closeWindow()
+        if let windowController {
+            windowController.bringToFront()
+            return
+        }
         let controller = OnboardWindowController(
             steps: makeSteps(),
             configuration: makeConfiguration(),
@@ -1036,6 +1118,11 @@ private final class PlaygroundState: ObservableObject {
                     es: "Bienvenida independiente completada"
                 ))
             },
+            shouldClose: { [weak self] isBusy in
+                let allowed = !isBusy || self?.allowCloseWhileBusy == true
+                if !allowed { self?.log("Standalone close blocked while busy") }
+                return allowed
+            },
             onDismissed: { [weak self] in
                 guard let self else { return }
                 self.windowController = nil
@@ -1054,6 +1141,7 @@ private final class PlaygroundState: ObservableObject {
         )
         controller.window?.appearance = appearance.nsAppearance
         windowController = controller
+        syncStandaloneWindow()
         controller.present(replayIntro: introStyle != .none)
     }
 
@@ -1062,7 +1150,7 @@ private final class PlaygroundState: ObservableObject {
     }
 
     func syncStandaloneWindow() {
-        windowController?.update(steps: makeSteps(), configuration: makeConfiguration())
+        windowController?.update(steps: makeSteps(), isBusy: isBusy, configuration: makeConfiguration())
     }
 
     private func log(_ message: String) {
@@ -1094,6 +1182,8 @@ struct PlaygroundContentView: View {
         .onChange(of: state.includeHighlights) { _ in state.clampStepIndexAndSync() }
         .onChange(of: state.includePermissions) { _ in state.clampStepIndexAndSync() }
         .onChange(of: state.includePreferences) { _ in state.clampStepIndexAndSync() }
+        .onChange(of: state.includeTasks) { _ in state.clampStepIndexAndSync() }
+        .onChange(of: state.simulateBusy) { _ in state.syncStandaloneWindow() }
         .onChange(of: state.includeCustom) { _ in state.clampStepIndexAndSync() }
         .onChange(of: state.includeComplete) { _ in state.clampStepIndexAndSync() }
     }
@@ -1199,6 +1289,7 @@ struct PlaygroundContentView: View {
                         ),
                         isOn: $state.includePreferences
                     )
+                    Toggle("Tasks", isOn: $state.includeTasks)
                     Toggle(
                         OnboardStrings.text(
                             locale: state.locale,
@@ -1595,6 +1686,10 @@ struct PlaygroundContentView: View {
                     }
                 }
 
+                Toggle("Simulate Busy", isOn: $state.simulateBusy)
+                Toggle("Allow Close While Busy", isOn: $state.allowCloseWhileBusy)
+                Button("Request Standalone Close", action: state.requestStandaloneClose)
+
                 Button {
                     state.openStandaloneWindow()
                 } label: {
@@ -1738,6 +1833,7 @@ struct PlaygroundContentView: View {
                     replayIntroToken: state.replayIntroToken,
                     replayCelebrationToken: state.replayCelebrationToken,
                     showsCardChrome: true,
+                    isBusy: state.isBusy,
                     onCompleted: {
                         state.statusLog = OnboardStrings.text(
                             locale: state.locale,

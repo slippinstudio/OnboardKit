@@ -141,209 +141,228 @@ public struct OnboardChromeCopy: Sendable {
     public var denied: String
     public var checking: String
     public var unavailable: String
+    public var taskPending: String
+    public var taskRunning: String
+    public var taskCompleted: String
+    public var taskFailed: String
     public var requiredBadge: String
     public var optionalBadge: String
     public var restart: String
     public var stepCounterFormat: @Sendable (_ current: Int, _ total: Int) -> String
 
-    public init(
-        back: String,
-        next: String,
-        start: String,
-        finish: String,
-        grant: String,
-        granted: String,
-        pendingApproval: String,
-        denied: String,
-        checking: String,
-        unavailable: String,
-        requiredBadge: String,
-        optionalBadge: String,
-        restart: String = "Restart",
-        stepCounterFormat: @escaping @Sendable (_ current: Int, _ total: Int) -> String
-    ) {
-        self.back = back
-        self.next = next
-        self.start = start
-        self.finish = finish
-        self.grant = grant
-        self.granted = granted
-        self.pendingApproval = pendingApproval
-        self.denied = denied
-        self.checking = checking
-        self.unavailable = unavailable
-        self.requiredBadge = requiredBadge
-        self.optionalBadge = optionalBadge
-        self.restart = restart
-        self.stepCounterFormat = stepCounterFormat
+    public static func defaults(for locale: OnboardLocale) -> Self {
+        Self(locale: locale.resolvedLanguage.locale)
+    }
+
+    public static func resolved(for locale: OnboardLocale, override: Self? = nil) -> Self {
+        override ?? defaults(for: locale)
     }
 
     public func stepCounter(current: Int, total: Int) -> String {
         stepCounterFormat(current, total)
     }
 
-    public static func resolved(for locale: OnboardLocale, override: OnboardChromeCopy? = nil) -> OnboardChromeCopy {
-        if let override {
-            return override
-        }
-        return OnboardChromeCopy(
-            back: OnboardStrings.text(
-                locale: locale,
-                en: "Back",
-                zhHans: "上一步",
-                zhHant: "上一步",
-                ja: "戻る",
-                ko: "뒤로",
-                de: "Zurück",
-                fr: "Retour",
-                es: "Atrás"
-            ),
-            next: OnboardStrings.text(
-                locale: locale,
-                en: "Next",
-                zhHans: "下一步",
-                zhHant: "下一步",
-                ja: "次へ",
-                ko: "다음",
-                de: "Weiter",
-                fr: "Suivant",
-                es: "Siguiente"
-            ),
-            start: OnboardStrings.text(
-                locale: locale,
-                en: "Get Started",
-                zhHans: "开始设置",
-                zhHant: "開始設定",
-                ja: "始める",
-                ko: "시작하기",
-                de: "Los geht’s",
-                fr: "Commencer",
-                es: "Empezar"
-            ),
-            finish: OnboardStrings.text(
-                locale: locale,
-                en: "Start Using",
-                zhHans: "开始使用",
-                zhHant: "開始使用",
-                ja: "使い始める",
-                ko: "사용 시작",
-                de: "Fertig",
-                fr: "Terminer",
-                es: "Finalizar"
-            ),
-            grant: OnboardStrings.text(
-                locale: locale,
-                en: "Grant",
-                zhHans: "去授权",
-                zhHant: "去授權",
-                ja: "許可",
-                ko: "허용",
-                de: "Erlauben",
-                fr: "Autoriser",
-                es: "Permitir"
-            ),
-            granted: OnboardStrings.text(
-                locale: locale,
-                en: "Granted",
-                zhHans: "已授权",
-                zhHant: "已授權",
-                ja: "許可済み",
-                ko: "허용됨",
-                de: "Erlaubt",
-                fr: "Autorisé",
-                es: "Permitido"
-            ),
-            pendingApproval: OnboardStrings.text(
-                locale: locale,
-                en: "Pending Approval",
-                zhHans: "待批准",
-                zhHant: "待核准",
-                ja: "承認待ち",
-                ko: "승인 대기 중",
-                de: "Ausstehend",
-                fr: "En attente",
-                es: "Pendiente"
-            ),
-            denied: OnboardStrings.text(
-                locale: locale,
-                en: "Denied",
-                zhHans: "未允许",
-                zhHant: "未允許",
-                ja: "拒否",
-                ko: "거부됨",
-                de: "Verweigert",
-                fr: "Refusé",
-                es: "Denegado"
-            ),
-            checking: OnboardStrings.text(
-                locale: locale,
-                en: "Checking",
-                zhHans: "检测中",
-                zhHant: "檢查中",
-                ja: "確認中",
-                ko: "확인 중",
-                de: "Prüfen",
-                fr: "Vérification",
-                es: "Comprobando"
-            ),
-            unavailable: OnboardStrings.text(
-                locale: locale,
-                en: "Unavailable",
-                zhHans: "不可用",
-                zhHant: "無法使用",
-                ja: "利用不可",
-                ko: "사용 불가",
-                de: "Nicht verfügbar",
-                fr: "Indisponible",
-                es: "No disponible"
-            ),
-            requiredBadge: OnboardStrings.text(
-                locale: locale,
-                en: "Required",
-                zhHans: "必需",
-                zhHant: "必需",
-                ja: "必須",
-                ko: "필수",
-                de: "Erforderlich",
-                fr: "Requis",
-                es: "Obligatorio"
-            ),
-            optionalBadge: OnboardStrings.text(
-                locale: locale,
-                en: "Optional",
-                zhHans: "可选",
-                zhHant: "選用",
-                ja: "任意",
-                ko: "선택",
-                de: "Optional",
-                fr: "Facultatif",
-                es: "Opcional"
-            ),
-            restart: OnboardStrings.text(
-                locale: locale,
-                en: "Restart",
-                zhHans: "重来",
-                zhHant: "重來",
-                ja: "やり直す",
-                ko: "다시 시작",
-                de: "Neu starten",
-                fr: "Recommencer",
-                es: "Reiniciar"
-            ),
-            stepCounterFormat: { current, total in
-                OnboardStrings.text(
-                    locale: locale,
-                    en: "Step \(current) of \(total)",
-                    zhHans: "第 \(current) / \(total) 步",
-                    zhHant: "第 \(current) / \(total) 步",
-                    ja: "ステップ \(current) / \(total)",
-                    ko: "\(total)단계 중 \(current)단계",
-                    de: "Schritt \(current) von \(total)",
-                    fr: "Étape \(current) sur \(total)",
-                    es: "Paso \(current) de \(total)"
-                )
-            }
+    private init(locale: OnboardLocale) {
+        back = OnboardStrings.text(
+            locale: locale,
+            en: "Back",
+            zhHans: "上一步",
+            zhHant: "上一步",
+            ja: "戻る",
+            ko: "뒤로",
+            de: "Zurück",
+            fr: "Retour",
+            es: "Atrás"
         )
+        next = OnboardStrings.text(
+            locale: locale,
+            en: "Next",
+            zhHans: "下一步",
+            zhHant: "下一步",
+            ja: "次へ",
+            ko: "다음",
+            de: "Weiter",
+            fr: "Suivant",
+            es: "Siguiente"
+        )
+        start = OnboardStrings.text(
+            locale: locale,
+            en: "Get Started",
+            zhHans: "开始设置",
+            zhHant: "開始設定",
+            ja: "始める",
+            ko: "시작하기",
+            de: "Los geht’s",
+            fr: "Commencer",
+            es: "Empezar"
+        )
+        finish = OnboardStrings.text(
+            locale: locale,
+            en: "Start Using",
+            zhHans: "开始使用",
+            zhHant: "開始使用",
+            ja: "使い始める",
+            ko: "사용 시작",
+            de: "Fertig",
+            fr: "Terminer",
+            es: "Finalizar"
+        )
+        grant = OnboardStrings.text(
+            locale: locale,
+            en: "Grant",
+            zhHans: "去授权",
+            zhHant: "去授權",
+            ja: "許可",
+            ko: "허용",
+            de: "Erlauben",
+            fr: "Autoriser",
+            es: "Permitir"
+        )
+        granted = OnboardStrings.text(
+            locale: locale,
+            en: "Granted",
+            zhHans: "已授权",
+            zhHant: "已授權",
+            ja: "許可済み",
+            ko: "허용됨",
+            de: "Erlaubt",
+            fr: "Autorisé",
+            es: "Permitido"
+        )
+        pendingApproval = OnboardStrings.text(
+            locale: locale,
+            en: "Pending Approval",
+            zhHans: "待批准",
+            zhHant: "待核准",
+            ja: "承認待ち",
+            ko: "승인 대기 중",
+            de: "Ausstehend",
+            fr: "En attente",
+            es: "Pendiente"
+        )
+        denied = OnboardStrings.text(
+            locale: locale,
+            en: "Denied",
+            zhHans: "未允许",
+            zhHant: "未允許",
+            ja: "拒否",
+            ko: "거부됨",
+            de: "Verweigert",
+            fr: "Refusé",
+            es: "Denegado"
+        )
+        checking = OnboardStrings.text(
+            locale: locale,
+            en: "Checking",
+            zhHans: "检测中",
+            zhHant: "檢查中",
+            ja: "確認中",
+            ko: "확인 중",
+            de: "Prüfen",
+            fr: "Vérification",
+            es: "Comprobando"
+        )
+        unavailable = OnboardStrings.text(
+            locale: locale,
+            en: "Unavailable",
+            zhHans: "不可用",
+            zhHant: "無法使用",
+            ja: "利用不可",
+            ko: "사용 불가",
+            de: "Nicht verfügbar",
+            fr: "Indisponible",
+            es: "No disponible"
+        )
+        taskPending = OnboardStrings.text(
+            locale: locale,
+            en: "Pending",
+            zhHans: "待处理",
+            zhHant: "待處理",
+            ja: "保留中",
+            ko: "대기 중",
+            de: "Ausstehend",
+            fr: "En attente",
+            es: "Pendiente"
+        )
+        taskRunning = OnboardStrings.text(
+            locale: locale,
+            en: "Running",
+            zhHans: "进行中",
+            zhHant: "進行中",
+            ja: "実行中",
+            ko: "진행 중",
+            de: "In Bearbeitung",
+            fr: "En cours",
+            es: "En curso"
+        )
+        taskCompleted = OnboardStrings.text(
+            locale: locale,
+            en: "Completed",
+            zhHans: "已完成",
+            zhHant: "已完成",
+            ja: "完了",
+            ko: "완료",
+            de: "Abgeschlossen",
+            fr: "Terminé",
+            es: "Completado"
+        )
+        taskFailed = OnboardStrings.text(
+            locale: locale,
+            en: "Failed",
+            zhHans: "失败",
+            zhHant: "失敗",
+            ja: "失敗",
+            ko: "실패",
+            de: "Fehlgeschlagen",
+            fr: "Échec",
+            es: "Error"
+        )
+        requiredBadge = OnboardStrings.text(
+            locale: locale,
+            en: "Required",
+            zhHans: "必需",
+            zhHant: "必需",
+            ja: "必須",
+            ko: "필수",
+            de: "Erforderlich",
+            fr: "Requis",
+            es: "Obligatorio"
+        )
+        optionalBadge = OnboardStrings.text(
+            locale: locale,
+            en: "Optional",
+            zhHans: "可选",
+            zhHant: "選用",
+            ja: "任意",
+            ko: "선택",
+            de: "Optional",
+            fr: "Facultatif",
+            es: "Opcional"
+        )
+        restart = OnboardStrings.text(
+            locale: locale,
+            en: "Restart",
+            zhHans: "重来",
+            zhHant: "重來",
+            ja: "やり直す",
+            ko: "다시 시작",
+            de: "Neu starten",
+            fr: "Recommencer",
+            es: "Reiniciar"
+        )
+        stepCounterFormat = { current, total in
+            OnboardStrings.text(
+                locale: locale,
+                en: "Step \(current) of \(total)",
+                zhHans: "第 \(current) / \(total) 步",
+                zhHant: "第 \(current) / \(total) 步",
+                ja: "ステップ \(current) / \(total)",
+                ko: "\(total)단계 중 \(current)단계",
+                de: "Schritt \(current) von \(total)",
+                fr: "Étape \(current) sur \(total)",
+                es: "Paso \(current) de \(total)"
+            )
+        }
     }
 }
 
