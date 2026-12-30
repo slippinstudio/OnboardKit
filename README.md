@@ -125,7 +125,7 @@ let setup = OnboardStep.tasks(OnboardTasksContent(
 controller.update(steps: [setup], isBusy: true)
 ```
 
-Pass `isBusy` to the controller's `update` method or to an embedded `OnboardFlowView` to lock Back, Next, Finish, and Restart. The window rejects close requests while busy by default. Set `shouldClose` to customize this policy. `requestClose()` uses the same policy as the window's close button, and `closeWindow()` closes directly. Updates keep the current step by ID and retain valid preference overrides.
+Pass `isBusy` to the controller's `update` method or to an embedded `OnboardFlowView` to lock Back, Next, Finish, and Restart. The window rejects close requests while busy by default. Set `shouldClose` to customize this policy. `requestClose()` uses the same policy as the window's close button, and `closeWindow()` closes directly. Updates keep the current step by ID and reconcile preference controls to the host's latest values.
 
 ### Icons and Chrome Copy
 

@@ -437,78 +437,44 @@ extension OnboardKitTests {
         #expect(policyCalls == 1)
     }
 
-    @Test("Updates keep the selected ID and prune removed preference controls")
+    @Test("Updates keep the selected ID and clear preference overrides so host rollbacks apply")
     @MainActor
-    func updatePreservesStepAndPreferences() {
+    func updatePreservesStepAndClearsPreferenceOverrides() {
         let welcome = OnboardStep.welcome(OnboardWelcomeContent(title: "Hi", subtitle: "Intro"))
         let launch = OnboardPreferenceItem.toggle(id: "launch", title: "Launch", isOn: false, onChange: { _ in })
-        let alerts = OnboardPreferenceItem.toggle(id: "alerts", title: "Alerts", isOn: false, onChange: { _ in })
         let channel = OnboardPreferenceItem.picker(
             id: "channel", title: "Channel",
             options: [.init(id: "stable", title: "Stable"), .init(id: "beta", title: "Beta")],
             selection: "stable", onChange: { _ in }
         )
         let preferences = OnboardStep.preferences(
-            OnboardPreferencesContent(title: "Preferences", subtitle: "", items: [launch, alerts, channel])
+            OnboardPreferencesContent(title: "Preferences", subtitle: "", items: [launch, channel])
         )
-        let extraPreferences = OnboardStep.preferences(
-            id: "extra", OnboardPreferencesContent(title: "More", subtitle: "", items: [alerts])
+        let extra = OnboardStep.preferences(
+            id: "extra", OnboardPreferencesContent(title: "More", subtitle: "", items: [launch])
         )
-        let controller = OnboardWindowController(steps: [welcome, extraPreferences, preferences])
+        let controller = OnboardWindowController(steps: [welcome, extra, preferences])
         controller.selectStep(2)
 
         let launchKey = OnboardPreferenceOverrideKey(stepID: preferences.id, itemID: launch.id)
-        let alertsKey = OnboardPreferenceOverrideKey(stepID: preferences.id, itemID: alerts.id)
         let channelKey = OnboardPreferenceOverrideKey(stepID: preferences.id, itemID: channel.id)
-        let removedStepKey = OnboardPreferenceOverrideKey(stepID: extraPreferences.id, itemID: alerts.id)
-        controller.preferenceOverrides.toggleOverrides = [launchKey: true, alertsKey: true, removedStepKey: true]
+        controller.preferenceOverrides.toggleOverrides = [launchKey: true]
         controller.preferenceOverrides.pickerOverrides = [channelKey: "beta"]
 
-        controller.update(steps: [preferences, welcome, extraPreferences], isBusy: true)
+        // Reordering preserves the active step by ID while clearing optimistic overrides
+        // so host-pushed authoritative values (including failed-write rollbacks) take effect.
+        controller.update(steps: [preferences, welcome, extra], isBusy: true)
         #expect(controller.currentStepIndex == 0)
         #expect(controller.isBusy)
-        #expect(controller.preferenceOverrides.toggleOverrides.count == 3)
-        #expect(controller.preferenceOverrides.pickerOverrides == [channelKey: "beta"])
-
-        let trimmed = OnboardStep.preferences(
-            OnboardPreferencesContent(title: "Preferences", subtitle: "", items: [launch, channel])
-        )
-        controller.update(steps: [welcome, trimmed])
-        #expect(controller.currentStepIndex == 1)
-        #expect(!controller.isBusy)
-        #expect(controller.preferenceOverrides.toggleOverrides == [launchKey: true])
-        #expect(controller.preferenceOverrides.pickerOverrides == [channelKey: "beta"])
-
-        controller.update(steps: [welcome, extraPreferences])
-        #expect(controller.currentStepIndex == 1)
         #expect(controller.preferenceOverrides.toggleOverrides.isEmpty)
         #expect(controller.preferenceOverrides.pickerOverrides.isEmpty)
+
+        // Removing the selected step falls back to a clamped index.
+        controller.update(steps: [welcome, extra])
+        #expect(controller.currentStepIndex == 0)
+        #expect(!controller.isBusy)
+        controller.selectStep(1)
         controller.update(steps: [welcome])
         #expect(controller.currentStepIndex == 0)
-    }
-
-    @Test("Updates prune an override when its picker option disappears")
-    @MainActor
-    func updatePrunesRemovedPickerOption() {
-        let stable = OnboardPickerOption(id: "stable", title: "Stable")
-        let beta = OnboardPickerOption(id: "beta", title: "Beta")
-        func preferences(channelOptions: [OnboardPickerOption]) -> OnboardStep {
-            .preferences(OnboardPreferencesContent(title: "Preferences", subtitle: "", items: [
-                .picker(id: "channel", title: "Channel", options: channelOptions, selection: stable.id, onChange: { _ in }),
-                .picker(id: "updates", title: "Updates", options: [stable, beta], selection: stable.id, onChange: { _ in })
-            ]))
-        }
-
-        let initial = preferences(channelOptions: [stable, beta])
-        let controller = OnboardWindowController(steps: [initial])
-        let channel = OnboardPreferenceOverrideKey(stepID: initial.id, itemID: "channel")
-        let updates = OnboardPreferenceOverrideKey(stepID: initial.id, itemID: "updates")
-        controller.preferenceOverrides.pickerOverrides = [channel: beta.id, updates: beta.id]
-
-        controller.update(steps: [initial])
-        #expect(controller.preferenceOverrides.pickerOverrides == [channel: beta.id, updates: beta.id])
-
-        controller.update(steps: [preferences(channelOptions: [stable])])
-        #expect(controller.preferenceOverrides.pickerOverrides == [updates: beta.id])
     }
 }

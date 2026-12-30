@@ -12,29 +12,6 @@ final class OnboardPreferenceOverrideStore: ObservableObject {
     @Published var toggleOverrides: [OnboardPreferenceOverrideKey: Bool] = [:]
     @Published var pickerOverrides: [OnboardPreferenceOverrideKey: String] = [:]
 
-    func prune(for steps: [OnboardStep]) {
-        guard !toggleOverrides.isEmpty || !pickerOverrides.isEmpty else { return }
-
-        var toggleKeys = Set<OnboardPreferenceOverrideKey>()
-        var pickerOptions: [OnboardPreferenceOverrideKey: Set<String>] = [:]
-        for step in steps {
-            guard case .preferences(let content) = step.kind else { continue }
-            for item in content.items {
-                let key = OnboardPreferenceOverrideKey(stepID: step.id, itemID: item.id)
-                switch item {
-                case .toggle: toggleKeys.insert(key)
-                case .picker(_, _, _, _, let options, _, _):
-                    pickerOptions[key] = Set(options.map(\.id))
-                }
-            }
-        }
-
-        let toggles = toggleOverrides.filter { toggleKeys.contains($0.key) }
-        let pickers = pickerOverrides.filter { pickerOptions[$0.key]?.contains($0.value) == true }
-        if toggles != toggleOverrides { toggleOverrides = toggles }
-        if pickers != pickerOverrides { pickerOverrides = pickers }
-    }
-
     func clear() {
         if !toggleOverrides.isEmpty {
             toggleOverrides.removeAll()
@@ -206,7 +183,7 @@ public final class OnboardWindowController: NSWindowController, NSWindowDelegate
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// Updates host state while retaining the selected step and surviving preference controls.
+    /// Updates host state while retaining the selected step and syncing preference controls to host values.
     public func update(
         steps: [OnboardStep],
         isBusy: Bool = false,
@@ -222,7 +199,7 @@ public final class OnboardWindowController: NSWindowController, NSWindowDelegate
         model.state = OnboardWindowState(
             steps: steps, configuration: configuration, currentStepIndex: index, isBusy: isBusy
         )
-        model.preferenceOverrides.prune(for: steps)
+        model.preferenceOverrides.clear()
         if configuration.windowSize != oldState.configuration.windowSize {
             window?.setContentSize(configuration.windowSize)
         }
